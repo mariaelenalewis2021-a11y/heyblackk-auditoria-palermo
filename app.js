@@ -879,8 +879,8 @@ function editarPermisos(x, recargar){
 /* ===================== 3.4 · Fichaje del empleado: entrada y salida (varios pares por día), validación de ubicación en el servidor,
    fichaje manual cuando la ubicación no valida, entrada abierta de otro día, "Mis registros" y "Mis horas". =====================
    La ubicación se pide UNA vez, en el momento de tocar el botón; no hay seguimiento. La distancia y la hora las calcula el servidor. */
-const estadoDiaTxt = {trabajado:"Trabajado", incompleto:"Incompleto", en_curso:"En curso", vacaciones:"Vacaciones", libre:"No se espera", feriado:"Feriado", sin_fichaje:"Sin fichaje"};
-const estadoDiaCls = {trabajado:"ok", incompleto:"warn", en_curso:"", vacaciones:"ok", libre:"", feriado:"fer-l", sin_fichaje:"bad"};
+const estadoDiaTxt = {trabajado:"Trabajado", incompleto:"Incompleto", en_curso:"En curso", vacaciones:"Vacaciones", libre:"No se espera", feriado:"Feriado", sin_fichaje:"Sin fichaje", previo:"Antes de usar la app (completo)"};
+const estadoDiaCls = {trabajado:"ok", incompleto:"warn", en_curso:"", vacaciones:"ok", libre:"", feriado:"fer-l", sin_fichaje:"bad", previo:"ok"};
 const hm = m => m==null ? "–" : Math.floor(Math.abs(m)/60)+":"+String(Math.abs(m)%60).padStart(2,"0");
 const difTxt = m => m==null ? "–" : (m<0?"−":"+")+hm(m);
 const paresTxt = P => (P||[]).map(p=>(p.extra?"🏠 ":"")+(p.entrada||"¿?")+"–"+(p.salida||(p.enCurso?"…":"¿?"))).join(" · ");   // 3.9zz11 · 🏠 = desde casa (horas extra)
@@ -1251,10 +1251,13 @@ function tablaHorasEmpleado(e, r, jefe, onCorregir){
   const avisos = [];
   if (e.incompletos) avisos.push(`${e.incompletos} día(s) incompleto(s): no se suman hasta que se corrijan.`);
   if (e.sinFichaje) avisos.push(`${e.sinFichaje} día(s) de apertura sin fichaje (para revisar, no es una conclusión).`);
+  if (e.diasPrevios) avisos.push(`${e.diasPrevios} día(s) antes de su primer fichaje${e.primerFichaje?" ("+fmtF(e.primerFichaje)+")":""}: se toman como jornada completa (${hm(e.totalAsumido||0)} h).`);   // 3.9zz26
+  if (e.totalIncompleto) avisos.push(`Los días incompletos se toman completos en forma provisoria (${hm(e.totalIncompleto)} h) hasta que se corrijan: nunca se descuentan solos.`);
+  if (e.totalFeriado) avisos.push(`${hm(e.totalFeriado)} h trabajadas en feriado: se pagan aparte (doble) y no suman a la diferencia.`);
   if (e.vacaciones && vacOK()) avisos.push(`${e.vacaciones} día(s) de vacaciones y ${e.feriados} feriado(s): no cuentan como ausencia.`);
   else if (e.feriados) avisos.push(`${e.feriados} feriado(s): no cuentan como ausencia.`);
   if (avisos.length) box.append(el("ul",{class:"hint lista-avisos"}, avisos.map(a=>el("li",{text:a}))));
-  if (e.contrato) box.append(el("p",{class:"hint",text:`Contratación: ${e.contrato.diasTxt} de ${e.contrato.entrada} a ${e.contrato.salida} (${hm(e.contrato.minDia)} h por día, ${hm(e.contrato.minSemana)} h por semana)${e.cargaMes?` · carga de ${e.cargaMes.mes.split("-").reverse().join("/")}: ${hm(e.cargaMes.minutos)} h en ${e.cargaMes.dias} días (sin feriados${vacOK()?" ni vacaciones":""})`:""}. Lo esperado cuenta solo los días que le tocan; es informativo, no calcula pagos.`}));
+  if (e.contrato) box.append(el("p",{class:"hint",text:`Contratación: ${e.contrato.diasTxt} de ${e.contrato.entrada} a ${e.contrato.salida} (${hm(e.contrato.minDia)} h por día, ${hm(e.contrato.minSemana)} h por semana)${e.cargaMes?` · carga de ${e.cargaMes.mes.split("-").reverse().join("/")}: ${hm(e.cargaMes.minutos)} h en ${e.cargaMes.dias} días (sin feriados${vacOK()?" ni vacaciones":""})`:""}. Lo esperado cuenta solo los días que le tocan. Para sueldos usá la descarga Excel: hoja «Resumen para sueldos» (todo descuento queda a validar).`}));
   else if (e.diferencia!=null) box.append(el("p",{class:"hint",text:`Esperado: ${e.horasEsperadas.horas} h por ${e.horasEsperadas.tipo==="semana"?"semana":"día de apertura"} (sin feriados). La diferencia es informativa: no calcula pagos ni horas extra.`}));
   if (r.redondeo>1) box.append(el("p",{class:"hint",text:`Horas por día redondeadas a ${r.redondeo} minutos.`}));
   if (e.semanas.length){ const tw = el("tbody"); e.semanas.forEach(w=>tw.append(el("tr",{}, el("td",{class:"mono",text:"Semana del "+fmtF(w.semana).slice(0,5)}), el("td",{class:"n",text:hm(w.minutos)}), el("td",{class:"n",text:w.esperado==null?"–":hm(w.esperado)}), el("td",{class:"n",text:w.esperado==null?"–":difTxt(w.minutos-w.esperado)}))));
@@ -1262,7 +1265,7 @@ function tablaHorasEmpleado(e, r, jefe, onCorregir){
   const td = el("tbody");
   e.dias.slice().reverse().forEach(x=>td.append(el("tr",{}, el("td",{class:"mono",text:fmtF(x.fecha).slice(0,5)+" "+x.dia}),
     el("td",{}, el("span",{class:"pill "+(estadoDiaCls[x.estado]||""),text:estadoDiaTxt[x.estado]||x.estado}), x.feriado && x.estado!=="feriado" ? el("span",{class:"pill fer-l",text:"🎉"}) : null, jefe && x.revisar ? el("span",{class:"pill warn",text:"revisar"}) : null, x.manual ? el("span",{class:"pill",text:"manual"}) : null),
-    el("td",{class:"mono",text: x.estado==="feriado" ? x.feriado : paresTxt(x.pares)}), el("td",{class:"n",text:x.minutos==null?(x.minutosParciales&&x.estado==="en_curso"?hm(x.minutosParciales)+"…":"–"):hm(x.minutos)+(x.minutosExtra?" + "+hm(x.minutosExtra)+" extra":"")}),
+    el("td",{class:"mono",text: x.estado==="feriado" ? x.feriado : paresTxt(x.pares)}), el("td",{class:"n",text:x.estado==="previo"&&x.asumido?hm(x.asumido)+" (asumido)":x.minutos==null?(x.minutosParciales&&x.estado==="en_curso"?hm(x.minutosParciales)+"…":"–"):hm(x.minutos)+(x.minutosExtra?" + "+hm(x.minutosExtra)+" extra":"")}),
     jefe ? el("td",{}, x.estado==="incompleto" && onCorregir ? el("button",{class:"btn sm",type:"button",text:"Corregir",onclick:()=>onCorregir(e, x)}) : null) : null)));
   if (!e.dias.length) td.append(el("tr",{},el("td",{colspan:jefe?"5":"4",class:"empty",text:"Sin días en el período."})));
   box.append(el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Día","Estado","Entradas y salidas","Horas"].concat(jefe?[""]:[]).map((x,i)=>el("th",{class:i===3?"n":null,text:x})))), td)));
@@ -1570,12 +1573,18 @@ async function vSucursales(body){
 const h2d39 = m => m==null ? null : Math.round(m/60*100)/100;
 function hojasHoras39(R){
   const E = R.empleados || [];
+  // 3.9zz26 · Resumen para sueldos (criterio RR. HH.): lo trabajado vs lo que debió trabajar. Lo previo al primer fichaje y los incompletos se toman completos; las horas en feriado van aparte (pago doble). Todo descuento queda «a validar».
+  const sue = E.map(x=>{ const deb = x.esperado, trab = (x.total||0)+(x.totalAsumido||0)+(x.totalIncompleto||0)-(x.totalFeriado||0), dif = deb==null?null:trab-deb;
+    const av = [x.primerFichaje?null:"Sin fichajes en el período: se tomó completo", x.sinFichaje?`${x.sinFichaje} día(s) sin fichaje: validar si fue falta, licencia o franco`:null, x.incompletos?`${x.incompletos} día(s) incompletos: corregir el fichaje`:null, x.totalFeriado?"Trabajó en feriado: pagar doble":null, deb==null?"Sin horario pactado cargado":null].filter(Boolean);
+    return [x.nombre, x.sucursal, x.primerFichaje?fmtF(x.primerFichaje):"—", h2d39(deb), h2d39(x.total||0), h2d39(x.totalAsumido||0), h2d39(x.totalIncompleto||0), h2d39(trab), h2d39(dif), dif>0?h2d39(dif):0, dif<0?h2d39(-dif):0, h2d39(x.totalFeriado||0), h2d39(x.totalExtra||0), av.length?"REVISAR":"OK", av.join(" · ")]; });
   return [
+    { nombre:"Resumen para sueldos", columnas:["Persona","Sucursal","Primer fichaje","Debió trabajar (h)","Trabajó fichado (h)","Asumido antes del 1.er fichaje (h)","Incompletos tomados completos (h)","Trabajó computable (h)","Diferencia (h)","Horas de más · a pagar (h)","Horas de menos · a descontar, a validar (h)","Horas en feriado · pago doble (h)","Extra desde casa (h)","Estado","Avisos"],
+      filas: sue, totales:[3,4,5,6,7,8,9,10,11,12], formatos:{3:"0.00",4:"0.00",5:"0.00",6:"0.00",7:"0.00",8:"+0.00;-0.00;0.00",9:"0.00",10:"0.00",11:"0.00",12:"0.00"} },
     { nombre:"Resumen", columnas:["Persona","Sucursal","Días trabajados","Total (h)","Promedio por día (h)","Pactado (h)","Diferencia (h)","Días incompletos","Días sin fichaje","Para revisar","Horas extra desde casa (h)"],
       filas: E.map(x=>[x.nombre, x.sucursal, x.diasTrabajados, h2d39(x.total), h2d39(x.promedio), h2d39(x.esperado), h2d39(x.diferencia), x.incompletos||0, x.sinFichaje||0, x.revisar||0, h2d39(x.totalExtra||0)]),
       totales:[2,3,5,6,7,8,9,10], formatos:{3:"0.00",4:"0.00",5:"0.00",6:"+0.00;-0.00;0.00",10:"0.00"} },
     { nombre:"Detalle por día", columnas:["Persona","Fecha","Día","Estado","Entradas y salidas","Horas (h)","Horas extra desde casa (h)"],
-      filas: E.flatMap(x=>(x.dias||[]).map(d=>[x.nombre, fmtF(d.fecha), d.dia||"", (estadoDiaTxt[d.estado]||d.estado)+(d.manual?" · manual":"")+(d.revisar?" · revisar":""), d.estado==="feriado" ? (d.feriado||"Feriado") : paresTxt(d.pares||[]), h2d39(d.minutos), d.minutosExtra?h2d39(d.minutosExtra):null])),
+      filas: E.flatMap(x=>(x.dias||[]).map(d=>[x.nombre, fmtF(d.fecha), d.dia||"", (estadoDiaTxt[d.estado]||d.estado)+(d.manual?" · manual":"")+(d.revisar?" · revisar":"")+(d.feriado&&d.estado==="trabajado"?" · trabajó en feriado":""), d.estado==="feriado" ? (d.feriado||"Feriado") : d.estado==="previo" ? "Se toma completo" : paresTxt(d.pares||[]), d.estado==="previo" ? h2d39(d.asumido) : h2d39(d.minutos), d.minutosExtra?h2d39(d.minutosExtra):null])),
       totales:[5,6], formatos:{5:"0.00",6:"0.00"} },
     { nombre:"Por semana", columnas:["Persona","Semana del","Horas (h)","Pactado (h)","Diferencia (h)"],
       filas: E.flatMap(x=>(x.semanas||[]).map(w=>[x.nombre, fmtF(w.semana), h2d39(w.minutos), h2d39(w.esperado), w.esperado==null?null:h2d39(w.minutos-w.esperado)])),
@@ -2440,7 +2449,7 @@ const puedePlanGC39 = () => !!(S.user && (S.user.dueno || (S.user.rol==="admin" 
 function cardPlanPagos39(){
   if (!puedePlanGC39()) return null;
   const box = el("div",{class:"stack"}), card = el("div",{class:"card"}, el("h2",{text:"🤝 Grandes cuentas: cuánto abonaron y cuánto falta"}),
-    el("p",{class:"lead",text:"Del pedido inicial (lo que se llevaron + lo que falta enviar): seña del 50 % y, por cada factura con artículos SS27, el 50 % de lo que se llevan. Córdoba abona lo que se le entrega, a medida que se entrega."}), box);
+    el("p",{class:"lead",text:"Del pedido inicial (lo que se llevaron + lo que falta enviar): seña del 50 % y, por cada factura con artículos SS27, el 50 % de lo que se llevan. La Plata y Rosario siguen esta regla; las demás (Córdoba, Uruguay) pagan y se despacha, y se toma el saldo de la planilla de cuenta corriente."}), box);
   // 3.9zg · se abre solo, sin PIN (para que Thomas entre directo)
   const b = el("button",{class:"btn primary",type:"button",text:"Ver"});
   const cargar = async (f, btn) => { spinBtn(btn, f ? "Leyendo Contabilium…" : "Buscando…"); try{ PLANGC39 = await apiS("planPagosGrandes", !!f); pintarPlan39(box, cargar); }catch(e){ toast(msgErr(e)); unspin(btn); } };
@@ -2449,8 +2458,21 @@ function cardPlanPagos39(){
   return card;
 }
 const EST_FAC39 = { "pagada":"✅ Pagada", "parcial":"🟡 Pago parcial", "sin pago":"🔴 Sin pago" };
+/* 3.9zz25 · Regla del 50 % SIN descontar dos veces (decisión de María, 26/11): el saldo a favor de la cta. cte. ya está dentro
+   de «abonó» (es la seña adelantada de lo que falta entregar), así que «debe hoy» es lo que pide la regla, sin imputarle el saldo otra vez. */
+function sinDoble39(R){
+  if (!R || !R.cuentas || R._sinDoble) return R;
+  R.cuentas.forEach(c=>{ if (c.imputaConSaldo && c.reglaFaltaAbonar!=null){ c.faltaAbonar = c.reglaFaltaAbonar; c.imputaConSaldo = false; c.saldoEsSena = true; } });
+  // 3.9zz25 · María (26/11): la regla del 50 % es SOLO para La Plata y Rosario. Las demás (Córdoba, Uruguay…) pagan y se despacha: «debe hoy» = cuenta corriente de la planilla de Ivana.
+  R.cuentas.filter(c=>!/plata|rosario/i.test(c.granCuenta) && c.ccSaldo!=null && isFinite(c.ccSaldo)).forEach(c=>{
+    c.segunPlanilla = true; c.faltaAbonar = Math.max(0, Math.round(c.ccSaldo)); c.aFavor = Math.max(0, -Math.round(c.ccSaldo)); c.saldoEsSena = false;
+    if (c.ultima) c.ultima.sinPago = false;
+    c.regla = "No sigue la regla del 50 %: paga y se despacha. Lo que debe es el saldo de la cuenta corriente (planilla de Ivana)."; });
+  if (R.total) R.total.faltaAbonar = R.cuentas.reduce((a,c)=>a+(c.faltaAbonar||0),0);
+  R._sinDoble = true; return R;
+}
 function pintarPlan39(box, cargar){
-  const R = PLANGC39, T = R.total; box.textContent = "";
+  const R = sinDoble39(PLANGC39), T = R.total; box.textContent = "";
   const bA = el("button",{class:"btn sm",type:"button",text:"🔄 Leer de nuevo"}); bA.onclick = ()=>cargar(true, bA);
   box.append(el("div",{class:"kpis"},
     kpi("Pedido inicial", moneyK(T.pedido), `se llevaron ${moneyK(T.seLlevo)} · falta enviar ${moneyK(T.faltaEnviar)}`),
@@ -2470,11 +2492,12 @@ function pintarPlan39(box, cargar){
         el("div",{}, el("small",{text:"Pedido inicial"}), el("b",{text:money(c.pedido)})),
         el("div",{}, el("small",{text:"Abonó"}), el("b",{class:"ok-t",text:money(c.abono)})),
         el("div",{}, el("small",{text:"Se llevó"}), el("b",{text:money(c.seLlevo)})),
-        el("div",{}, el("small",{text:"Falta enviar"}), el("b",{text:money(c.faltaEnviar)})),
+        el("div",{}, el("small",{text:"Falta enviar (planilla)"}), el("b",{text:c.faltaEnviarPlanilla!=null?money(c.faltaEnviarPlanilla):money(c.faltaEnviar)}), c.faltaEnviarU!=null?el("small",{class:"hint",text:` ${c.faltaEnviarU} u de ${c.pedidoU} pedidas`}):null),
         el("div",{}, el("small",{text:"Hoy debe"}), el("b",{class:c.faltaAbonar?"bad-t":"ok-t",text:c.faltaAbonar?money(c.faltaAbonar):"$ 0"}))),
       c.pedido ? el("div",{class:"plan39"}, el("span",{style:`width:${Math.min(100,Math.round(c.abono/c.pedido*100))}%`})) : null,
       ult,
-      c.ccSaldo!=null ? concil39(c) : null,
+      sinFac39(c),
+      c.segunPlanilla ? el("p",{class:"notice "+(c.faltaAbonar?"warn":"ok"),text:`${c.granCuenta} no sigue la regla del 50 %: paga y se despacha. Según la cuenta corriente (planilla de Ivana) ${c.ccSaldo>0?"debe "+money(c.ccSaldo):c.ccSaldo<0?"tiene "+money(-c.ccSaldo)+" a favor":"está en $ 0"}.`}) : c.ccSaldo!=null ? concil39(c) : null,
       el("h3",{text:"Estado de cuenta"}), tablaCuenta39(c),
       el("h3",{text:"Pagos y entregas, por fecha"}),
       c.movimientos.length ? el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{}, el("tr",{}, ...["Fecha","Movimiento","Importe","Total abonado a esa fecha"].map((h,i)=>el("th",{class:i>=2?"n":null,text:h})))), tb)) : el("p",{class:"hint",text:"Sin pagos ni facturas todavía."}),
@@ -2486,6 +2509,13 @@ function pintarPlan39(box, cargar){
   const bx = el("button",{class:"btn sm",type:"button",text:"⬇️ Excel general"}), bp = el("button",{class:"btn sm",type:"button",text:"⬇️ PDF general"});
   bx.onclick = ()=>bajarPlan39(bx, "xlsx", R.cuentas, true); bp.onclick = ()=>bajarPlan39(bp, "pdf", R.cuentas, true);
   box.append(el("div",{class:"row descargas37"}, el("span",{class:"hint",text:"Resumen general y una hoja por cliente:"}), bx, bp));
+}
+/* 3.9zz25 · Planilla de pedidos vs Contabilium: mercadería entregada sin facturar o facturada de más que lo entregado */
+function sinFac39(c){
+  if (c.sinFacturar==null || Math.abs(c.sinFacturar) < 1000) return null;
+  return c.sinFacturar > 0
+    ? el("p",{class:"notice warn",text:`📦 Según la planilla se le entregaron ${money(c.entregadoPlanilla)} (${c.entregadoU} u) y en Contabilium hay ${money(c.seLlevo)} facturados de SS27: quedan ${money(c.sinFacturar)} entregados sin facturar. La cuenta corriente y «debe hoy» se calculan sobre lo facturado.`})
+    : el("p",{class:"notice warn",text:`📦 En Contabilium hay ${money(c.seLlevo)} facturados de SS27 y según la planilla se le entregaron ${money(c.entregadoPlanilla)} (${c.entregadoU} u): hay ${money(-c.sinFacturar)} facturados de más que lo entregado. Revisá si falta cargar entregas en la planilla o si se facturó por adelantado.`});
 }
 /* 3.9zz23 · Conciliación con la cuenta corriente (pedido de María): lo que pide la regla del 50 %, menos la seña adelantada de
    lo que falta entregar, más los otros movimientos de la cuenta = saldo de la cuenta corriente. Con saldo a favor, se imputa con su saldo. */
@@ -2501,6 +2531,7 @@ function concil39(c){
   rows.push(fila("Resta pagar del pedido total (saldo de la cuenta corriente + lo que falta entregar)", sg(c.restaPedido||0)));
   return el("div",{},
     el("h3",{text:"Conciliación con la cuenta corriente"}),
+    c.saldoEsSena && c.ccSaldo < 0 ? el("p",{class:"notice ok",text:`Los ${money(-c.ccSaldo)} a favor de la cuenta corriente son la seña adelantada de lo que todavía falta entregar: ya están contados en «Abonó», por eso no se descuentan otra vez. Según la regla del 50 %, hoy debe ${c.faltaAbonar?money(c.faltaAbonar):"$ 0"}.`}) : null,
     c.imputaConSaldo ? (c.faltaAbonar
       ? el("p",{class:"notice warn",text:`Tiene ${money(-c.ccSaldo)} a favor en la cuenta corriente: se imputa contra los ${money(c.reglaFaltaAbonar)} que pide la regla del 50 %. No alcanza: hoy debe abonar ${money(c.faltaAbonar)}.`})
       : el("p",{class:"notice ok",text:`Tiene ${money(-c.ccSaldo)} a favor en la cuenta corriente: alcanza para cubrir los ${money(c.reglaFaltaAbonar)} que pide la regla del 50 %. Hoy no tiene que abonar nada.`})) : null,
@@ -2511,8 +2542,8 @@ const fdd39 = f => f ? f.split("-").reverse().join("/") : "";
 const EST39 = { "pagada":["Pagada","ok"], "parcial":["Pago parcial","par"], "sin pago":["Pendiente","pen"] };
 function ultTxt39(c){ if (!c.ultima) return "—"; const f = (c.facturas||[]).find(x=>x.factura===c.ultima.factura); const e = f ? f.estado : (c.ultima.falta>0?"sin pago":"pagada");
   return (EST39[e]||EST39["sin pago"])[0] + ": " + c.ultima.factura; }
-function filaRes39(c){ return [c.granCuenta, c.pedido, c.sena||null, c.sena ? (c.senaCubierta||0) : null, c.seLlevo, c.abono, c.faltaAbonar, c.faltaEnviar, ultTxt39(c)]; }
-const COLS_RES39 = ["Cliente","Pedido inicial","Anticipo requerido","Anticipo abonado","Entregado (SS27)","Abonado total","Debe hoy","Falta entregar","Última factura"];
+function filaRes39(c){ return [c.granCuenta, c.pedido, c.sena||null, c.sena ? (c.senaCubierta||0) : null, c.seLlevo, c.abono, c.faltaAbonar, c.faltaEnviarPlanilla!=null?c.faltaEnviarPlanilla:c.faltaEnviar, ultTxt39(c)]; }
+const COLS_RES39 = ["Cliente","Pedido inicial","Anticipo requerido","Anticipo abonado","Facturado (SS27)","Abonado total","Debe hoy","Falta entregar (planilla)","Última factura"];
 /** Filas del estado de cuenta: el anticipo (azul) y cada factura en orden de fecha. */
 function filasPlan39(c){
   const F = [];
@@ -3649,13 +3680,18 @@ function tabGrandes(R){
   const out = [];
   { const cp = cardPlanPagos39(); if (cp) out.push(cp); }   // 3.9ze
   if (R.gcSS27 && R.gcSS27.cuentas.length){ const G = R.gcSS27;
-    const cab = el("tr",{}, ...["Gran cuenta","Pidió","Abonó","Falta pagar","Despachado","Hoy","Saldo cta. cte."].map((t,i)=>el("th",{class:i?"n":"",text:t})));
+    // 3.9zz25 · sin descontar dos veces el saldo a favor: «Hoy» = lo que pide la regla del 50 %
+    if (!G._sinDoble){ G.cuentas.forEach(c=>{ if (c.imputaConSaldo && c.reglaDebe!=null){ c.debe = c.reglaDebe; c.imputaConSaldo = false; }
+      if (!/plata|rosario/i.test(c.granCuenta) && c.ccSaldo!=null){ c.debe = Math.max(0, Math.round(c.ccSaldo)); c.aFavor = Math.max(0, -Math.round(c.ccSaldo)); } });   // 3.9zz25 · regla del 50 % solo La Plata y Rosario; demás: planilla de Ivana
+      G.debe = G.cuentas.reduce((a,c)=>a+(c.debe||0),0); G._sinDoble = true; }
+    const cab = el("tr",{}, ...["Gran cuenta","Pidió","Abonó","Falta pagar","Despachado","Hoy","Saldo cta. cte.","Falta enviar (planilla)"].map((t,i)=>el("th",{class:i?"n":"",text:t})));
     const filas = G.cuentas.map(c=>el("tr",{}, el("th",{scope:"row",text:c.granCuenta}), el("td",{class:"n",text:c.pedido?moneyK(c.pedido):"–"}),
       el("td",{class:"n",text:moneyK(c.abono)+(c.pct!=null?` · ${c.pct} %`:"")}), el("td",{class:"n"+(c.faltaPagar?" neg":""),text:c.pedido?moneyK(c.faltaPagar):"–"}),
       el("td",{class:"n",text:moneyK(c.facturado)}), el("td",{class:"n"+(c.debe?" neg":""),text:c.debe?"debe "+moneyK(c.debe):c.aFavor?"a favor "+moneyK(c.aFavor):"al día"}),
-      el("td",{class:"n",text:c.ccSaldo==null?"–":c.ccSaldo<0?"a favor "+moneyK(-c.ccSaldo):c.ccSaldo>0?"debe "+moneyK(c.ccSaldo):"$ 0"})));
+      el("td",{class:"n",text:c.ccSaldo==null?"–":c.ccSaldo<0?"a favor "+moneyK(-c.ccSaldo):c.ccSaldo>0?"debe "+moneyK(c.ccSaldo):"$ 0"}),
+      el("td",{class:"n",text:c.pedidoU?`${Math.max(0,c.pedidoU-(c.entregadoU||0))} u`+(c.entregadoMonto!=null?` · ${moneyK(Math.max(0,(c.pedido||0)-c.entregadoMonto))}`:""):"–"})));
     filas.push(el("tr",{class:"tot38"}, el("th",{scope:"row",text:"Total"}), el("td",{class:"n",text:moneyK(G.pedido)}), el("td",{class:"n",text:moneyK(G.abono)+(G.pct!=null?` · ${G.pct} %`:"")}),
-      el("td",{class:"n",text:moneyK(G.faltaPagar)}), el("td",{class:"n",text:moneyK(G.facturado)}), el("td",{class:"n",text:G.debe?"debe "+moneyK(G.debe):""}), el("td",{})));
+      el("td",{class:"n",text:moneyK(G.faltaPagar)}), el("td",{class:"n",text:moneyK(G.facturado)}), el("td",{class:"n",text:G.debe?"debe "+moneyK(G.debe):""}), el("td",{}), el("td",{})));
     const av = [].concat(...G.cuentas.map(c=>c.avisos.map(t=>c.granCuenta+": "+t)));
     out.push(el("div",{class:"card"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:"🤝 Temporada SS27"}), el("span",{class:"spacer"}), el("span",{class:"pill",text:"🔒 Solo vos"})),
       el("div",{class:"hkpis",style:"margin-top:10px"}, hk("Pidieron", moneyK(G.pedido)), hk("Abonaron", moneyK(G.abono), G.pct!=null?G.pct+" % del pedido":"", "pos"), hk("Falta que paguen", moneyK(G.faltaPagar), "", G.faltaPagar?"neg":"")),
@@ -4879,7 +4915,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz24";
+const APP_V = "3.9zz26";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
