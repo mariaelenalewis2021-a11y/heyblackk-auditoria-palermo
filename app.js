@@ -3493,6 +3493,105 @@ function formContabilium(recargar){
 }
 /** 3.9zv · Fecha de HOY en Argentina (aaaa-mm-dd): nunca la de UTC (después de las 21 h daba el día siguiente). */
 function hoyAR39(){ return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date()); }
+/* ===== 3.9zz27 · Pedido de María (01/12): Finanzas más clara y sin tanto despliegue.
+   Arriba, UNA tarjeta: qué entró, qué salió, qué le queda a la empresa, en qué se fue la plata, ventas por canal y (solo María) lo que deben las grandes cuentas.
+   Mi cierre: sueldos en un solo punto y grandes cuentas con la regla de cada cuenta. ===== */
+/** Misma regla que la pestaña Grandes cuentas: 50 % solo La Plata y Rosario (sin descontar dos veces); las demás, el saldo de la planilla de Ivana. */
+function normGC27(G){
+  if (!G || G._sinDoble) return G;
+  (G.cuentas||[]).forEach(c=>{ if (c.imputaConSaldo && c.reglaDebe!=null){ c.debe = c.reglaDebe; c.imputaConSaldo = false; }
+    if (!/plata|rosario/i.test(c.granCuenta) && c.ccSaldo!=null){ c.debe = Math.max(0, Math.round(c.ccSaldo)); c.aFavor = Math.max(0, -Math.round(c.ccSaldo)); } });
+  G.debe = (G.cuentas||[]).reduce((a,c)=>a+(c.debe||0),0); G._sinDoble = true; return G;
+}
+const pct27 = (a,t) => t ? Math.round(a/t*100) : 0;
+function barras27(L, total, color){
+  const mx = Math.max(1, ...L.map(x=>x.monto));
+  return el("div",{class:"bh38 r27-bars"}, L.map(x=>el("div",{class:"bh-fila"},
+    el("span",{class:"bh-n",text:x.nombre}), el("span",{class:"bh-b"}, el("i",{style:`width:${Math.max(2,x.monto/mx*100).toFixed(1)}%;background:${x.color||color}`})),
+    el("b",{class:"bh-v",text:`${moneyK(x.monto)}${total?` · ${pct27(x.monto,total)} %`:""}`}))));
+}
+const COL_CANAL27 = {"Web":"#2563EB","Grandes cuentas":"#7C3AED","Palermo":"#DB2777","Janette":"#0891B2","Lima":"#16A34A"};
+function cardResumen27(D, R){
+  const M = (R.meses||[]), U = R.ultimoCerrado, C = R.enCurso, PS = (R.panorama && !R.panorama.error && R.panorama.sectores) || [], FX = R.sectores && R.sectores.facturado, RM = R.resumenMes;
+  const dia = Number(hoyAR39().slice(8,10));
+  const datosMes = mes => { const m = M.find(x=>x.mes===mes) || (U&&U.mes===mes?U:null) || (C&&C.mes===mes?C:null); if (!m) return null;
+    const ing = (C&&C.mes===mes) ? m.ingresos-(m.ctbFalta||0) : m.ingresos;   // mes en curso: solo caja (igual que antes)
+    const fi = FX && FX.meses && FX.filas ? FX.meses.indexOf(mes) : -1, ORD = ["Web","Grandes cuentas","Palermo","Lima","Janette"], o = c => { const i = ORD.indexOf(c); return i<0 ? 99 : i; };
+    return { mes, ing, egr:m.egresos, ret:m.retiros||0, neto:ing-m.egresos, sect:PS.find(s=>s.mes===mes), canales: fi>=0 ? FX.filas.map(f=>({nombre:f.canal, monto:f.valores[fi]||0, color:COL_CANAL27[f.canal]})).filter(x=>x.monto>0).sort((a,b)=>o(a.nombre)-o(b.nombre)) : [],   // orden pedido por María: de la Web a Janette
+      facturado: fi>=0 && FX.totalConIva ? FX.totalConIva[fi] : null, comprobantes: fi>=0 && FX.comprobantes ? FX.comprobantes[fi] : null, enCurso: !!(C&&C.mes===mes) }; };
+  const opciones = [U&&U.mes, C&&C.mes].filter(Boolean).map(datosMes).filter(Boolean);
+  if (!opciones.length) return null;
+  const card = el("div",{class:"card res27"}), segs = el("div",{class:"row seg38"}), caja = el("div",{class:"stack"});
+  const ver = X => { caja.textContent = ""; [...segs.children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.k===X.mes));
+    const prov = RM && RM.mes===X.mes && RM.provisorio;
+    // 1 · Los tres números
+    caja.append(el("div",{class:"hkpis"},
+      hk("💵 Entró", moneyK(X.ing), X.enCurso ? "cobrado y cargado hasta hoy" : "Templete + lo facturado en Contabilium que falta cargar", "pos"),
+      hk("💸 Salió", moneyK(X.egr), X.ret ? `con ${moneyK(X.ret)} de retiros de socios` : "gastos del mes", "neg"),
+      hk(X.neto>=0 ? ((prov||X.enCurso) ? "✅ Por ahora le queda" : "✅ Le queda a la empresa") : "⚠️ Faltó", moneyK(Math.abs(X.neto)), prov ? "provisorio" : X.enCurso ? "por ahora" : "", X.neto<0?"neg":"pos")));
+    if (prov || X.enCurso){
+      const L = R.cierre && R.cierre.checklists && R.cierre.checklists.find(c=>c.mes===X.mes), I = L ? L.items : [];
+      const sueF = [].concat(...I.filter(x=>x.grupo==="sueldos").map(x=>x._hijos||[x])).filter(x=>x.estado==="pendiente").length, pagF = I.filter(x=>x.grupo==="pagos" && x.estado==="pendiente").length;
+      const falta = [sueF ? `sueldos de ${sueF} ${sueF===1?"persona":"personas"}` : "", pagF ? `${pagF} ${pagF===1?"pago fijo":"pagos fijos"}` : ""].filter(Boolean);
+      caja.append(el("p",{class:"notice warn r27-prov",text:`⏳ ${prov?"Provisorio":"Mes en curso"}: ${R.simple&&R.simple.ultimaCarga?`el Templete está cargado hasta el ${fmtF(R.simple.ultimaCarga)}`:"todavía se están cargando movimientos"}${falta.length?` y faltan cargar ${falta.join(" y ")}`:""}. Lo que salió va a subir y lo que queda va a bajar.`})); }
+    // 2 · En qué se fue la plata
+    const S = X.sect;
+    if (S && S.lista.length){ const top = S.lista.slice(0,5), resto = S.lista.slice(5), tot = S.total;
+      const L = top.map(x=>({nombre:(ICO_SECT[x.sector]||"•")+" "+x.sector, monto:x.monto}));
+      if (resto.length) L.push({nombre:"• Otros ("+resto.length+")", monto:resto.reduce((a,x)=>a+x.monto,0)});
+      const mayor = top[0];
+      caja.append(el("h3",{text:"💸 ¿En qué se fue la plata?"}),
+        el("p",{class:"lead r27-lead",text:`Lo que más se lleva la plata es ${mayor.sector.toLowerCase()}: ${moneyK(mayor.monto)} (${pct27(mayor.monto,tot)} % de los gastos).`}),
+        barras27(L, tot, "#DC2626"),
+        X.ret ? el("p",{class:"hint",text:`Aparte de los gastos: ${moneyK(X.ret)} de retiros de socios.`}) : null); }
+    // 3 · Ventas por canal
+    if (X.canales.length){ const tot = X.canales.reduce((a,x)=>a+x.monto,0);
+      caja.append(el("h3",{text:"🛍️ Ventas por canal"}),
+        el("p",{class:"hint",text:`Facturado en Contabilium, con IVA: ${moneyK(tot)}${X.comprobantes?` en ${X.comprobantes} comprobantes`:""}.`}),
+        barras27(X.canales, tot)); }
+    // 4 · Grandes cuentas (solo María)
+    if (D.maria && R.gcSS27 && (R.gcSS27.cuentas||[]).length){ const G = normGC27(R.gcSS27), Lc = G.cuentas.filter(c=>c.debe||c.aFavor||c.pedido);
+      caja.append(el("h3",{text:"🤝 Grandes cuentas: lo que deben hoy"}),
+        el("div",{class:"tablewrap"}, el("table",{class:"compact r27-gc"},
+          el("thead",{}, el("tr",{}, el("th",{text:"Cuenta"}), el("th",{class:"n",text:"Debe hoy"}), el("th",{text:"Cómo se calcula"}))),
+          el("tbody",{}, Lc.map(c=>el("tr",{}, el("th",{scope:"row",text:c.granCuenta}),
+            el("td",{class:"n"+(c.debe?" neg":""),text:c.debe?moneyK(c.debe):c.aFavor?"a favor "+moneyK(c.aFavor):"al día"}),
+            el("td",{class:"hint",text:/plata|rosario/i.test(c.granCuenta)?"Seña 50 % + 50 % de cada factura":"Paga y se despacha: saldo de la planilla de Ivana"}))),
+            el("tr",{class:"tot38"}, el("th",{scope:"row",text:"Total"}), el("td",{class:"n",text:moneyK(G.debe)}), el("td",{}))))),
+        el("button",{class:"btn sm",type:"button",text:"Ver el detalle →",onclick:()=>{ const b=document.querySelector('.tab39[data-k="gc"]'); if(b){ b.click(); b.scrollIntoView({block:"start",behavior:"smooth"}); } }})); }
+  };
+  opciones.forEach(X=>{ const b = el("button",{class:"btn sm",type:"button","data-k":X.mes,text:capi(mesLargo(X.mes))+(X.enCurso?" (en curso)":"")}); b.onclick=()=>ver(X); segs.append(b); });
+  card.append(el("div",{class:"row"}, el("h2",{style:"margin:0",text:"📊 Resumen del mes"}), el("span",{class:"spacer"}), opciones.length>1 ? segs : null), caja);
+  const def = opciones.find(x=>x.enCurso && dia>10) || opciones.find(x=>!x.enCurso) || opciones[0];
+  ver(def); return card;
+}
+/** Estado del punto único de sueldos a partir de cada persona (validado solo si la app validó a todos). */
+function estSue27(it){ const H = it._hijos, listo = h => h.estado==="validado"||h.estado==="marcado"||h.estado==="revisar";
+  it.marcado = H.every(listo);
+  it.estado = H.every(h=>h.estado==="validado") ? "validado" : H.some(h=>h.estado==="revisar") && H.every(listo) ? "revisar" : H.every(listo) ? "marcado" : "pendiente"; }
+/** Mi cierre más corto: los sueldos van en UN punto (marcarlo marca todos) y las grandes cuentas con la regla de cada una. */
+function cierreSimple27(L, R){
+  if (L._s27) return L;
+  const sue = L.items.filter(x=>x.grupo==="sueldos");
+  if (sue.length > 1){
+    const ok = sue.filter(x=>x.estado==="validado"||x.estado==="marcado"), falta = sue.filter(x=>!(x.estado==="validado"||x.estado==="marcado"));
+    const nom = x => String(x.texto).replace(/^Sueldo · /,"");
+    const it = { grupo:"sueldos", id:"sue:*", _hijos:sue, texto:`Sueldos de ${MESL(L.mes)} cargados en el Templete`,
+      detalle: falta.length ? `${L.enCurso?"Se pagan a mes vencido: se cargan con Mes «"+L.mes.slice(2)+"». ":""}Faltan ${falta.length} de ${sue.length}: ${falta.map(nom).join(", ")}.` : `Los ${sue.length} cargados (${moneyK(L.totalSueldos)}).`,
+      auto: sue.every(x=>x.estado==="validado") ? true : (L.enCurso ? null : false) };
+    estSue27(it);
+    L.items = [it].concat(L.items.filter(x=>x.grupo!=="sueldos"));
+  }
+  const G = normGC27(R.gcSS27);
+  if (G) L.items = L.items.filter(x=>{ const m = /^Gran cuenta (.+?): cobrar lo exigible/.exec(x.texto||""); if (!m) return true;
+    const c = G.cuentas.find(k=>k.granCuenta===m[1]); if (!c) return true;
+    if (!c.debe){ return false; }
+    if (!/plata|rosario/i.test(c.granCuenta)){ x.texto = `Gran cuenta ${c.granCuenta}: cobrar lo que debe`; x.detalle = `Debe ${moneyK(c.debe)} según la planilla de cuentas corrientes de Ivana (paga y se despacha).`; }
+    return true; });
+  if (G && L.enCurso) G.cuentas.filter(c=>/rosario/i.test(c.granCuenta) && c.debe && !L.items.some(x=>(x.texto||"").indexOf("Gran cuenta "+c.granCuenta+":")===0)).forEach(c=>
+    L.items.push({ grupo:"cobranzas", id:"gc27:"+c.granCuenta, soloInfo:true, texto:`Gran cuenta ${c.granCuenta}: cobrar lo exigible`, detalle:`Debe hoy ${moneyK(c.debe)} (seña 50 % del pedido + 50 % de cada factura SS27). Se valida sola cuando pague.`, auto:null, estado:"pendiente" }));
+  L.total = L.items.length; L._s27 = true; return L;
+}
 /* 3.9m · Pantalla compacta: arriba «Cómo venimos» (lo justo); el resto en pestañas. Lo que no tiene datos no se muestra. */
 function pintarFinanzas(body, D, recargar){
   if (!D.conectado){
@@ -3511,59 +3610,8 @@ function pintarFinanzas(body, D, recargar){
   if (rojas.length) body.append(el("div",{class:"card notice bad"}, el("b",{text:"🔴 Antes de usar estos números"}), el("ul",{class:"alertas-rrhh"}, rojas.map(a=>el("li",{text:a.texto})))));
   if (D.act && typeof estadoDatos==="function") body.append(estadoDatos(D.act));   // 3.9zz8 · qué fuentes están al día
 
-  // ===== 0 · 3.9s · Pantallazo del mes que cerró (se muestra los primeros 10 días del mes siguiente)
-  if (R.resumenMes){ const RM = R.resumenMes, hoyAR = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
-    const ant = (()=>{ const d=new Date(hoyAR.slice(0,7)+"-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth()-1); return d.toISOString().slice(0,7); })();
-    // 3.9zv · Ahora es EN VIVO (los mismos números que el resto del panel) y dice «provisorio» mientras falten puntos del cierre del mes
-    if (RM.mes === ant && (Number(hoyAR.slice(8,10)) <= 10 || (RM.provisorio && D.maria))){ const PV = RM.privado || {}; RM._card = true;
-      body.append(el("div",{class:"card cierre-mes39"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:(RM.provisorio?"📆 Así viene cerrando ":"📆 Así cerró ")+mesLargo(RM.mes)}), el("span",{class:"spacer"}),
-          el("span",{class:"pill "+(RM.provisorio?"warn":"ok"),text:RM.provisorio?("Provisorio"+(D.maria&&RM.pendientesCierre?` · faltan ${RM.pendientesCierre} puntos de tu cierre`:" · todavía se cargan sueldos y pagos")):"Cerrado"})),
-        el("div",{class:"hkpis",style:"margin-top:10px"}, hk("💵 Entró", moneyK(RM.ingresos), "", "pos"), hk("💸 Salió", moneyK(RM.egresos), "", "neg"), hk(RM.neto>=0?"✅ Quedó":"⚠️ Faltó", moneyK(Math.abs(RM.neto)), RM.retiros?`con ${moneyK(RM.retiros)} de retiros`:"", RM.neto<0?"neg":"pos"),
-          RM.facturado!=null ? hk("🧾 Facturado", moneyK(RM.facturado), "Contabilium, con IVA") : null),
-        el("ul",{class:"sem38-lista"}, RM.puntos.map(t=>el("li",{text:t}))),
-        (PV.gc||PV.cobranzas||PV.cierre) ? el("p",{class:"hint",text:"🔒 "+[PV.gc?`Grandes cuentas SS27: abonaron ${moneyK(PV.gc.abono)} de ${moneyK(PV.gc.pedido)} (falta ${moneyK(PV.gc.faltaPagar)})`:"", PV.cobranzas?`cobranzas pendientes ${moneyK(PV.cobranzas.total)} (vencido ${moneyK(PV.cobranzas.vencido)})`:"", PV.cierre?`cierre del mes ${PV.cierre.listos} de ${PV.cierre.total} listos${PV.cierre.alertasPago?` · ${PV.cierre.alertasPago} pagos sin cargar`:""}`:""].filter(Boolean).join(" · ")+"."}) : null)); } }
-  // ===== 1 · Cómo venimos (3.9o: el MES EN CURSO primero; el último mes cerrado queda como comparación) =====
-  const E = S.equilibrio, FXc = R.sectores && R.sectores.facturado ? R.sectores.facturado.totalConIva[2] : 0;
-  if (C){
-    const hoyAR = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date()), dia = Number(hoyAR.slice(8,10)), dm = new Date(Number(C.mes.slice(0,4)), Number(C.mes.slice(5,7)), 0).getDate();
-    // 3.9zv · Palermo arranca el mes el primer miércoles (abre mié–sáb): la primera semana no se marca «en rojo»; el equilibrio se mide con VENTAS
-    const arranque = dia <= 7, vC = C.ventas!=null ? C.ventas : C.ingresos;
-    // 3.9zw · el semáforo del mes en curso es de CAJA: las facturas de Contabilium sin cargar no se toman como plata que entró (noviembre daba «+12,5 M» y en caja iba −7,9 M)
-    const cajaC = C.ingresos - (C.ctbFalta||0), neto = cajaC - C.egresos, color = neto >= 0 ? "verde" : (arranque || (E && vC >= E.necesario*dia/dm) ? "amarillo" : "rojo");
-    const titulo = neto >= 0 ? `Por ahora quedan ${moneyK(neto)} a favor` : arranque ? "Arranque de mes: todavía es temprano para sacar conclusiones" : `Por ahora salió ${moneyK(-neto)} más de lo que entró`;
-    body.append(el("div",{class:"card sem38 sem-"+color},
-      el("div",{class:"sem38-cab"}, el("span",{class:"sem38-luz",text:{verde:"🟢",amarillo:"🟡",rojo:"🔴"}[color]}),
-        el("div",{}, el("span",{class:"k",text:`Cómo venimos · ${mesLargo(C.mes)} (día ${dia} de ${dm})`}), el("h2",{text:titulo}),
-          el("p",{class:"lead",text:`Lo cargado en el Templete hasta ${S.ultimaCarga?fmtF(S.ultimaCarga):"hoy"}. Los pagos del mes (sueldos, alquileres) se cargan después: lo que salió va a subir.`}))),
-      el("div",{class:"hkpis"},
-        hk("💵 Entró", moneyK(cajaC), "cobrado y cargado en el Templete"+((C.ajusteGC||0)<-1?` (ya sin ${moneyK(-C.ajusteGC)} de grandes cuentas contados dos veces)`:""), "pos"),
-        D.maria && C.facturadoSinCargar>1 ? hk("🧾 Facturado sin cargar", moneyK(C.facturadoSinCargar), "Contabilium: falta cargarlo en el Templete (no se suma a lo que entró)") : null,
-        hk("💸 Salió", moneyK(C.egresos), "en lo que va del mes", "neg"),
-        U && !(R.resumenMes && R.resumenMes.mes===U.mes && R.resumenMes._card) ? hk("📆 "+capi(MESL(U.mes))+((R.resumenMes&&R.resumenMes.provisorio)?" (provisorio)":" cerró"), (U.neto>=0?"+":"−")+moneyK(Math.abs(U.neto)), U.neto>=0?"a favor":"en contra", U.neto<0?"neg":"pos") : null),
-      E ? el("div",{}, el("p",{class:"hint",style:"margin:10px 0 4px",text:`🎯 Para no perder plata hay que vender ${moneyK(E.necesario)} en el mes${vC<E.necesario&&dia<dm?` · van ${moneyK(vC)}, faltan ${moneyK(E.necesario-vC)} en ${dm-dia} días`:""}.`}), medidorVenta(vC, E.necesario)) : null));
-  } else if (U){
-    const sem = S.semaforo || {color:"amarillo",titulo:"",texto:""};
-    body.append(el("div",{class:"card sem38 sem-"+sem.color},
-      el("div",{class:"sem38-cab"}, el("span",{class:"sem38-luz",text:{verde:"🟢",amarillo:"🟡",rojo:"🔴"}[sem.color]}), el("div",{}, el("span",{class:"k",text:"Cómo venimos · "+mesLargo(U.mes)}), el("h2",{text:sem.titulo}), sem.texto?el("p",{class:"lead",text:sem.texto}):null)),
-      el("div",{class:"hkpis"}, hk("💵 Entró", moneyK(U.ingresos), P?vsNormal(U.ingresos,P.ingresos):"", "pos"), hk("💸 Salió", moneyK(U.egresos), P?vsNormal(U.egresos,P.egresos):"", "neg"),
-        hk(U.neto>=0?"✅ Quedó":"⚠️ Faltó", moneyK(Math.abs(U.neto)), U.retiros?`con ${moneyK(U.retiros)} de retiros de socios`:"", U.neto<0?"neg":"pos")),
-      E ? medidorVenta(U.ventas!=null?U.ventas:U.ingresos, E.necesario) : null));
-  }
-  // Mes cerrado en una línea (el detalle está en «La plata»)
-  if (C && U && !(R.resumenMes && R.resumenMes._card)){ const sem = S.semaforo || {};
-    body.append(el("p",{class:"hint",style:"margin:-4px 2px 0",text:`${capi(mesLargo(U.mes))}${(R.resumenMes&&R.resumenMes.provisorio)?" (provisorio)":""}: entraron ${moneyK(U.ingresos)} y salieron ${moneyK(U.egresos)}${U.retiros?` (con ${moneyK(U.retiros)} de retiros de socios)`:""}${U.ajusteGC<-1?` · ya descontados ${moneyK(-U.ajusteGC)} de grandes cuentas contados dos veces`:""}. ${sem.titulo||""}`})); }
-  // 3.9p · Aviso para María: pagos que todos los meses se cargan y este mes todavía no
-  if (D.maria && R.cierre && R.cierre.checklists){ const Lc = R.cierre.checklists.find(x=>!x.enCurso && x.alertasPago);   // 3.9zl · solo un mes cerrado al que le falta algo
-    if (Lc && Lc.alertasPago) body.append(el("div",{class:"card notice warn row"}, el("span",{text:`🔔 En ${MESL(Lc.mes)} faltan cargar ${Lc.alertasPago} pagos que cargás todos los meses (sueldos y gastos fijos), con Mes «${Lc.mes.slice(2)}».`}), el("span",{class:"spacer"}),
-      el("button",{class:"btn sm",type:"button",text:"Ver mi cierre",onclick:()=>{ const b=document.querySelector('.tab39[data-k="cierre"]'); if(b){ b.click(); b.scrollIntoView({block:"start",behavior:"smooth"}); } }}))); }
-  // 3.9za · Panorama claro: ventas (Contabilium ↔ Templete), a dónde se fue la plata por sector y pagos del mes
-  if (R.panorama && !R.panorama.error){ const cp = cardPanorama39(R.panorama); if (cp) body.append(cp); const cq = cardPagos39(R.panorama.pagos); if (cq) body.append(cq); }
-  // Qué hacer (máx. 3, siempre a la vista)
-  const recs = R.recomendaciones.slice(0,D.maria?2:1), pal = t => new Set((String(t).toLowerCase().match(/[a-záéíóúñ]{7,}/g)||[]));
-  const yaDicho = t => { const w = pal(t); return recs.some(r=>[...pal(r)].some(x=>w.has(x) && !/septiembre|octubre|noviembre|diciembre|necesario/.test(x))); };
-  const hacer = [].concat(recs.map(t=>["👉","al-verde",t]), R.alertas.filter(a=>a.nivel!=="rojo" && !yaDicho(a.texto)).slice(0,1).map(a=>["🟡","al-amarillo",a.texto]));
-  if (hacer.length) body.append(el("div",{class:"card"}, el("h3",{text:"✅ Lo que conviene hacer ahora"}),
-    el("ul",{class:"alertas-rrhh"}, hacer.map(([i,c,t])=>el("li",{class:c}, el("span",{class:"sem",text:i}), el("div",{text:t}))))));
+  // 3.9zz27 · Pedido de María (01/12): una sola tarjeta clara (entró, salió, le queda, en qué se fue, ventas por canal, grandes cuentas). Lo demás, en las pestañas.
+  { const cr = cardResumen27(D, R); if (cr) body.append(cr); }
 
   // ===== 2 · Pestañas =====
   const tabs = [
@@ -3739,6 +3787,7 @@ const CIERRE_GR = {sueldos:["👥","Sueldos"], pagos:["💸","Pagos fijos del me
 const CIERRE_EST = {validado:["✅","Validado por la app","ok"], marcado:["☑️","Marcado por vos","ok"], revisar:["🟡","Marcado, pero la app todavía ve algo pendiente","warn"], pendiente:["⬜","Pendiente",""]};
 /** 3.9p · Mi cierre de mes (solo María): checklist que se valida sola con los datos y con lo que vas marcando. */
 function tabCierre(R){
+  R.cierre.checklists.forEach(L=>cierreSimple27(L, R));   // 3.9zz27 · sueldos en un punto
   const LS = R.cierre.checklists, wrap = el("div",{class:"stack"}), segs = el("div",{class:"row seg38"}), caja = el("div",{class:"stack"});
   const hoyAR = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
   let actual = Number(hoyAR.slice(8,10)) <= 10 ? LS[0].mes : LS[LS.length-1].mes;   // hasta el día 10 se muestra el cierre del mes anterior
@@ -3753,8 +3802,12 @@ function tabCierre(R){
       const ok = I.filter(x=>x.estado==="validado"||x.estado==="marcado").length;
       caja.append(el("details",{class:"card mas39 cierre39","data-g":g,open:ok<I.length||null}, el("summary",{}, el("b",{text:`${CIERRE_GR[g][0]} ${CIERRE_GR[g][1]}`}), el("span",{class:"hint",text:` · ${ok} de ${I.length}`})),
         el("ul",{class:"chk39"}, I.slice().sort((a,b)=>(a.estado==="validado")-(b.estado==="validado")).map(x=>{ const [ic,tt,cls] = CIERRE_EST[x.estado];
-          const cb = el("input",{type:"checkbox","aria-label":x.texto, checked:x.estado==="validado"||x.marcado||null, disabled:x.estado==="validado"||null});
+          const cb = el("input",{type:"checkbox","aria-label":x.texto, checked:x.estado==="validado"||x.marcado||null, disabled:x.estado==="validado"||x.soloInfo||null});
           cb.onchange = async ()=>{ cb.disabled = true;
+            if (x._hijos){   // 3.9zz27 · el punto de sueldos marca (o desmarca) a cada persona; si una falla, se muestra cómo quedó
+              let err = null;
+              for (const h of x._hijos.filter(h=>h.estado!=="validado")){ try{ await apiS("cierreMarcar", L.mes, h.id, cb.checked); h.marcado = cb.checked; h.estado = cb.checked ? (h.auto===false?"revisar":"marcado") : "pendiente"; }catch(e){ err = e; break; } }
+              estSue27(x); toast(err ? "No se pudo marcar a todos: "+msgErr(err)+" Probá de nuevo." : cb.checked ? "☑️ Sueldos marcados" : "Desmarcado"); pintar(); return; }
             try{ await apiS("cierreMarcar", L.mes, x.id, cb.checked); x.marcado = cb.checked; x.estado = cb.checked ? (x.auto===false?"revisar":"marcado") : "pendiente";
               toast(cb.checked ? (x.estado==="revisar" ? "🟡 Marcado. Ojo: la app todavía ve algo pendiente." : "☑️ Listo") : "Desmarcado"); pintar(); }
             catch(e){ cb.checked = !cb.checked; cb.disabled = false; toast(msgErr(e)); } };
@@ -4120,7 +4173,8 @@ function guiaCierre39(L, R){
   const listos = L.items.filter(x=>x.estado==="validado"||x.estado==="marcado").length, pct = L.total ? Math.round(listos/L.total*100) : 0;
   const ir = sel => ()=>{ const d = document.querySelector(sel); if (d){ if (d.tagName==="DETAILS") d.open = true; d.scrollIntoView({behavior:"smooth",block:"start"}); } };
   const pasos = [];
-  if (S.falta) pasos.push(["👥", `Cargá ${S.falta} ${S.falta===1?"sueldo":"sueldos"} en el Templete`, L.enCurso ? "Se pagan a mes vencido: cargalos con Mes «"+L.mes.slice(2)+"» cuando los pagues." : `Con Mes «${L.mes.slice(2)}» aunque los cargues hoy.`, ir('.cierre39[data-g="sueldos"]'), L.enCurso?"":"bad"]);
+  const nS = S.I[0] && S.I[0]._hijos ? S.I[0]._hijos.filter(h=>!(h.estado==="validado"||h.estado==="marcado")).length : S.falta;   // 3.9zz27 · sueldos en un punto
+  if (S.falta) pasos.push(["👥", `Cargá los sueldos en el Templete (${nS===1?"falta 1 persona":"faltan "+nS+" personas"})`, L.enCurso ? "Se pagan a mes vencido: cargalos con Mes «"+L.mes.slice(2)+"» cuando los pagues." : `Con Mes «${L.mes.slice(2)}» aunque los cargues hoy.`, ir('.cierre39[data-g="sueldos"]'), L.enCurso?"":"bad"]);
   if (P.falta) pasos.push(["💸", `Cargá ${P.falta} ${P.falta===1?"pago fijo":"pagos fijos"}`, "Alquileres, servicios, publicidad… El importe puede variar: con que esté cargado alcanza.", ir('.cierre39[data-g="pagos"]'), L.enCurso?"":"warn"]);
   if (T.falta) pasos.push(["📒", `Corregí ${T.falta} ${T.falta===1?"cosa":"cosas"} en el Templete`, "Facturas que faltan, importes distintos o cargadas dos veces: cada una dice qué fila tocar.", ir('.cierre39[data-g="templete"]'), "warn"]);
   if (CR){
@@ -4129,6 +4183,8 @@ function guiaCierre39(L, R){
     if (CR.dudoso.n) pasos.push(["🔍", `Revisá ${CR.dudoso.n} ${CR.dudoso.n===1?"cobranza dudosa":"cobranzas dudosas"}`, "Hay un cobro posible pero no coincide del todo (importe o número).", ir("#cob39"), ""]);
     if (CR.viejas.n) pasos.push(["📞", `Reclamá ${CR.viejas.n} ${CR.viejas.n===1?"factura":"facturas"} de más de 60 días (${moneyK(CR.viejas.monto)})`, "No tienen ningún cobro registrado en ningún lado.", ir("#cob39"), "bad"]);
   }
+  { const h = hoyAR39(); if (h >= "2026-11-20" && h <= "2026-12-18" && (L.mes==="2026-11" || L.mes==="2026-12"))   // 3.9zz27 · recordatorio del aguinaldo (vence el 18/12)
+      pasos.push(["🎁", "Pagá el aguinaldo antes del viernes 18/12", "Mitad del mejor sueldo de julio a diciembre; proporcional para quien entró después. El cálculo por persona está en la planilla «HeyBlackk_Aguinaldo_dic-2026» (Drive).", null, "warn"]); }
   const anillos = [["Sueldos", S], ["Pagos fijos", P], ["Templete", T]].filter(([,g])=>g.I.length).map(([n,g])=>el("div",{class:"anil39"}, anillo39(g.I.length?g.ok/g.I.length*100:100, `${g.ok}/${g.I.length}`), el("small",{text:n})));
   if (CR) anillos.push(el("div",{class:"anil39"}, anillo39((CR.cerradasMes+cobPend) ? CR.cerradasMes/(CR.cerradasMes+cobPend)*100 : 100, `${CR.cerradasMes}/${CR.cerradasMes+cobPend}`), el("small",{text:"Cobranzas"})));
   return el("div",{class:"card guia39"},
@@ -4138,7 +4194,7 @@ function guiaCierre39(L, R){
       el("span",{class:"pill",text:"🔒 Solo vos"})),
     el("div",{class:"anils39"}, anillos),
     pasos.length ? el("ol",{class:"pasos39"}, pasos.map(([ic,t,d,fn,c],i)=>el("li",{class:c?"p39-"+c:null}, el("span",{class:"p39-n",text:String(i+1)}),
-      el("div",{class:"p39-t"}, el("b",{text:`${ic} ${t}`}), el("span",{class:"hint",text:d})), el("button",{class:"btn sm",type:"button",text:"Ir →",onclick:fn})))) : null,
+      el("div",{class:"p39-t"}, el("b",{text:`${ic} ${t}`}), el("span",{class:"hint",text:d})), fn ? el("button",{class:"btn sm",type:"button",text:"Ir →",onclick:fn}) : null))) : null,
     CR && CR.cerradasMes ? el("p",{class:"hint",text:`✔️ Este mes Contabilium ya confirmó ${CR.cerradasMes} ${CR.cerradasMes===1?"cobranza":"cobranzas"} que cerraste.`}) : null,
     CR ? el("p",{class:"hint",text:`Cobranzas según la lectura de Contabilium del ${fechaHora(CR.leida)}.`}) : null);
 }
@@ -4915,7 +4971,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz26";
+const APP_V = "3.9zz27";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
