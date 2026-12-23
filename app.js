@@ -42,7 +42,7 @@ const TOPE_MS = { lectura: 40000, escritura: 150000 };
 /* Lecturas: si la red falla o el servidor no responde, se reintentan una vez solas (no duplican nada). */
 const LECTURAS = new Set(["trelloPanel","descargaTrelloIngreso","canjesPanel","descargaCanjes","descargaCanales","auditoriaSorteo10","estado","inicio","yo","miJornada","misIngresos","listarPersonal","listarIngresos","fotoIngreso","fotoCorreccion","actualizarTodoEstado","getRegistro","getFoto","hojaUrl","listarAcciones","getCierre","getKPIs","listarHistorial","verificarHistorial","listarNovedades","getConfig","getParams","getFeriados","misVacaciones","listarVacaciones","verificarUbicacion","resumenHoras","panelFichajesHoy","listarSucursales","misSolicitudes","probarUbicacion","previaBorrado","panoramaRRHH","clientesPedidos","produccionPanel","permisosJefes","descargaControl","detalleTaller","vozNeural","contratoSugerido","finanzasPanel","descargaFinanzas","descargaParaTemplete","descargaCyber","verCertificado"]);
 /* Operaciones que el servidor exige confirmar con el PIN (vale 5 min): se pide antes de llamar para ahorrar un viaje. */
-const SENSIBLES = new Set(["conectarTrello","trelloAceptarLectura","trelloConfirmar","detalleControl","cobranzasValidar","cobranzaMarcar","conectarContabilium","altaEmpleado","bajaEmpleado","reactivarEmpleado","resetPin","cambiarRol","cerrarSesionesDe","resolverCorreccion","exportarIngresos","eliminarAuditoria","vaciarRegistro","setConfig","setParams","agregarExcepcion","quitarExcepcion","guardarSucursal","exportarHoras","corregirFichaje","cargarFichajeJefe","borrarFichajes","borrarFichaje","setUmbralesRRHH","setPermisoJefe","setTipoCliente"]);
+const SENSIBLES = new Set(["conectarTrello","trelloAceptarLectura","trelloConfirmar","detalleControl","cobranzasValidar","cobranzaMarcar","conectarContabilium","altaEmpleado","bajaEmpleado","reactivarEmpleado","resetPin","cambiarRol","cerrarSesionesDe","resolverCorreccion","exportarIngresos","eliminarAuditoria","vaciarRegistro","setConfig","setParams","agregarExcepcion","quitarExcepcion","guardarSucursal","exportarHoras","corregirFichaje","cargarFichajeJefe","borrarFichajes","borrarFichaje","setUmbralesRRHH","setPermisoJefe","setTipoCliente","anularAutocorreccion"]);
 const ELEV_VIGENCIA_MS = 4.5*60*1000;
 const espera = ms => new Promise(r=>setTimeout(r,ms));
 
@@ -447,23 +447,23 @@ function icono(nombre, tam=22){
   return s;
 }
 const MODULOS = [
-  {id:"empleados", t:"Empleados", d:"Fichá tu entrada y salida.", c:"#2563EB", perm:null},
-  {id:"ingresos",  t:"Fichaje y horas", d:"Hoy por sucursal, pendientes, horas y correcciones.", c:"#0D9488", perm:"ingresos"},
-  {id:"auditoria", t:"Auditoría", d:"Auditar el local, fotos y acciones.", c:"#16A34A", perm:"auditar|auditoria"},
-  {id:"kpi",       t:"KPIs comerciales", d:"Ventas, alertas y decisiones.", c:"#7C3AED", perm:"kpi"},
-  {id:"historial", t:"Historial", d:"Actividad protegida contra cambios.", c:"#475569", perm:"historial"},
-  {id:"cierre",    t:"Cierre diario", d:"Cierres de caja de la planilla.", c:"#EA580C", perm:"cierre"},
-  {id:"rrhh",      t:"Novedades RR. HH.", d:"Llegadas tarde y ausencias.", c:"#DB2777", perm:"rrhh"},
-  {id:"vacaciones",t:"Vacaciones", d:"Solicitudes del equipo.", c:"#0891B2", perm:"vacaciones"},
-  {id:"finanzas",  t:"Administración y Finanzas", d:"Pagos, cobros e ingresos por ventas: qué entró, qué salió, a dónde se fue y qué hacer. Explicado simple.", c:"#15803D", perm:"finanzas"},
-  {id:"clientes",  t:"Clientes y pedidos", d:"Qué pidió cada cliente, qué se entregó y qué falta.", c:"#B45309", perm:"clientes"},
-  {id:"canjes",    t:"Canjes", d:"Lo que se llevaron las influencers por mes, a costo, y lo que devolvieron.", c:"#BE185D", perm:"canjes"},
-  {id:"ventasstock",t:"Ventas sin stock · prueba", d:"Anexo de prueba: solicitudes sin stock, validación de Depósito Lima, ingresos y placas de regularización.", c:"#0F172A", perm:"ventasstock"},
-  {id:"produccion",t:"Producción", d:"Planificado, ingresado, talleres y lo que falta fabricar.", c:"#4F46E5", perm:"produccion"},
-  {id:"otros",     t:"Otros", d:"Instalar la app y cambiar tu PIN.", c:"#CA8A04", perm:null},
-  {id:"config",    t:"Configuración", d:"Ubicación, objetivos y alertas.", c:"#111113", perm:"config"}
+  {id:"empleados", t:"Empleados", d:"Fichá tu entrada y salida.", c:"#2563EB", perm:null, g:"equipo"},
+  {id:"ingresos",  t:"Fichaje y horas", d:"Quién vino hoy, horas y correcciones.", c:"#0D9488", perm:"ingresos", g:"equipo"},
+  {id:"auditoria", t:"Auditoría", d:"Auditar el local, fotos y acciones.", c:"#16A34A", perm:"auditar|auditoria", g:"control"},
+  {id:"kpi",       t:"Ventas", d:"Lo que vende cada punto de venta y el top 10 de productos.", c:"#7C3AED", perm:"kpi", g:"ventas"},
+  {id:"historial", t:"Historial", d:"Actividad protegida contra cambios.", c:"#475569", perm:"historial", g:"control"},
+  {id:"cierre",    t:"Cierre diario", d:"Cierres de caja de los locales.", c:"#EA580C", perm:"cierre", g:"ventas"},
+  {id:"rrhh",      t:"Novedades RR. HH.", d:"Llegadas tarde y ausencias.", c:"#DB2777", perm:"rrhh", g:"equipo"},
+  {id:"vacaciones",t:"Vacaciones", d:"Solicitudes del equipo.", c:"#0891B2", perm:"vacaciones", g:"equipo"},
+  {id:"finanzas",  t:"Administración y Finanzas", d:"Qué plata entró y qué salió. Tu cierre del mes.", c:"#15803D", perm:"finanzas", g:"admin"},
+  {id:"clientes",  t:"Clientes y pedidos", d:"Qué pidió cada cliente y qué falta entregar.", c:"#B45309", perm:"clientes", g:"admin"},
+  {id:"canjes",    t:"Canjes", d:"Lo que se llevaron las influencers y lo que devolvieron.", c:"#BE185D", perm:"canjes", g:"ventas"},
+  {id:"ventasstock",t:"Ventas sin stock · prueba", d:"Solicitudes sin stock y su regularización.", c:"#0F172A", perm:"ventasstock", g:"admin"},
+  {id:"produccion",t:"Producción", d:"Lo que entró, talleres y lo que falta fabricar.", c:"#4F46E5", perm:"produccion", g:"admin"},
+  {id:"otros",     t:"Otros", d:"Instalar la app y cambiar tu PIN.", c:"#CA8A04", perm:null, g:"control"},
+  {id:"config",    t:"Configuración", d:"Ubicación, objetivos y alertas.", c:"#111113", perm:"config", g:"control"}
 ];
-const PERSONAL = {id:"personal", t:"Personal", d:"Altas, bajas, PIN y permisos.", c:"#2563EB", perm:"personal", go:()=>{ location.hash="#/empleados/personal"; }};
+const PERSONAL = {id:"personal", t:"Personal", d:"Altas, bajas, PIN y permisos.", c:"#2563EB", perm:"personal", g:"equipo", go:()=>{ location.hash="#/empleados/personal"; }};
 const modDe = id => MODULOS.find(m=>m.id===id);
 const puedeVer = m => m.id==="ventasstock" ? (vacOK() || tiene("ventasstock")) : (!m.perm || m.perm.split("|").some(tiene));
 
@@ -577,6 +577,7 @@ function renderHome(){
   const R = staff ? S.resumen : null;   // undefined = cargando, null = sin resumen
   const home = el("div",{class:"home"});
   home.append(el("header",{class:"saludo"}, el("h1",{tabindex:"-1",text: nombre ? `${saludoHora()}, ${nombre}` : saludoHora()}), el("p",{class:"fecha",text:fechaLarga()})));
+  { const fb = bannerFiesta28(nombre); if (fb) home.append(fb); }   // 3.9zz28 · saludo en fechas especiales
   if (staff) home.append(filaSesion());
   if (staff) home.append(el("div",{class:"cumple-slot"}, slotCumple(R)));   // 3.9zj
   if (staff && S.perms.length) home.append(tiraHoy(R));
@@ -593,9 +594,12 @@ function renderHome(){
   const resto = MODULOS.filter(m=>m.id!=="empleados");
   const visibles = resto.filter(m=>(m.id!=="vacaciones" || vacOK()) && (!m.perm || (staff && puedeVer(m))));   // 3.9zz4
   if (staff && tiene("personal")) visibles.splice(0, 0, PERSONAL);
-  const grid = el("div",{class:"mods"});
-  visibles.forEach((m,i)=>grid.append(tarjetaMod(m, i+2, R, false)));
-  home.append(grid);
+  // 3.9zz28 · Inicio por áreas (más fácil de encontrar cada cosa): Ventas · Administración · Equipo · Control
+  const AREAS = [["ventas","Ventas","🛍️"],["admin","Administración","💼"],["equipo","Equipo","👥"],["control","Control y ajustes","🛡️"]];
+  let ix = 2;
+  AREAS.forEach(([g,t,e])=>{ const L = visibles.filter(m=>(m.g||"control")===g); if (!L.length) return;
+    const grid = el("div",{class:"mods"}); L.forEach(m=>grid.append(tarjetaMod(m, ix++, R, false)));
+    home.append(el("section",{class:"area28","aria-label":t}, el("h2",{class:"area28-t"}, el("span",{"aria-hidden":"true",text:e}), " "+t), grid)); });
   /* Acceso de jefes y administración (3.2): tarjeta secundaria de ancho completo; pide usuario y PIN una sola vez y abre el panel. */
   if (!staff) home.append(el("button",{class:"acceso",type:"button",style:`--i:${visibles.length+2}`,onclick:()=>ir("acceso")},
     el("span",{class:"ic"}, icono("acceso",24)),
@@ -603,6 +607,40 @@ function renderHome(){
     el("span",{class:"fl"}, icono("flecha",20))));
   main.append(home);
   if (staff) cargarResumen();   // 3.9zj: también sin módulos, para los cumpleaños
+}
+
+/* ===================== 3.9zz28 · Saludo en fechas especiales =====================
+   Pedido de María (23/12): en días festivos, como Nochebuena, un anuncio de saludo arriba del inicio.
+   Se calcula en el teléfono (hora de Buenos Aires); se puede cerrar y no vuelve a salir ese día. */
+function fiesta28(f){
+  f = f || hoyAR39(); const md = f.slice(5), y = Number(f.slice(0,4));
+  const dom3 = (mes) => { const d = new Date(Date.UTC(y, mes-1, 1)); const prim = (7 - d.getUTCDay()) % 7 + 1; return String(mes).padStart(2,"0")+"-"+String(prim+14).padStart(2,"0"); };
+  const F = {
+    "12-22":{e:"✨", t:"¡Se vienen las fiestas!", d:"Últimos días fuertes de ventas: gracias por el esfuerzo de todo el equipo.", c:"oro"},
+    "12-23":{e:"✨", t:"¡Se vienen las fiestas!", d:"Mañana es Nochebuena. Gracias por el esfuerzo de todo el equipo en estos días.", c:"oro"},
+    "12-24":{e:"🎄", t:"¡Feliz Nochebuena!", d:"Que pasen una noche hermosa con los suyos. Gracias por todo lo que dieron este año.", c:"navidad"},
+    "12-25":{e:"🎁", t:"¡Feliz Navidad!", d:"Les deseamos una Navidad llena de paz y alegría.", c:"navidad"},
+    "12-31":{e:"🥂", t:"¡Feliz fin de año!", d:"Gracias por este año juntos. ¡Por un 2027 todavía mejor!", c:"oro"},
+    "01-01":{e:"🎆", t:"¡Feliz Año Nuevo!", d:"Que este año venga con mucha salud, alegría y buenas ventas.", c:"oro"},
+    "01-06":{e:"👑", t:"¡Feliz Día de Reyes!", d:"Un día para seguir celebrando.", c:"oro"},
+    "02-14":{e:"💘", t:"¡Feliz San Valentín!", d:"Un buen día para regalar: ¡a vender con todo!", c:"rosa"},
+    "03-08":{e:"💜", t:"Día Internacional de la Mujer", d:"Un saludo especial a todas las mujeres del equipo.", c:"violeta"},
+    "07-20":{e:"🤝", t:"¡Feliz Día del Amigo!", d:"Gracias por ser equipo.", c:"oro"},
+    "09-26":{e:"🛍️", t:"¡Feliz Día del Empleado de Comercio!", d:"Gracias a cada persona que atiende, vende y sostiene los locales.", c:"violeta"}
+  };
+  F[dom3(10)] = {e:"💐", t:"¡Feliz Día de la Madre!", d:"Un saludo enorme a todas las mamás del equipo y a nuestras clientas.", c:"rosa"};
+  F[dom3(6)] = {e:"👔", t:"¡Feliz Día del Padre!", d:"Un saludo a todos los papás.", c:"oro"};
+  return F[md] ? Object.assign({fecha:f}, F[md]) : null;
+}
+function bannerFiesta28(nombre){
+  const x = fiesta28(); if (!x) return null;
+  const k = "hb_fiesta_"+x.fecha; try{ if (localStorage.getItem(k)) return null; }catch(e){}
+  const b = el("div",{class:"fiesta28 f-"+x.c, role:"status"},
+    el("div",{class:"fiesta28-nieve","aria-hidden":"true"}, ...Array.from({length:14},(_,i)=>el("i",{style:`--x:${(i*7.3)%100}%;--d:${4+(i%5)}s;--r:${(i*37)%360}deg;--t:${-(i%7)}s`, text: x.c==="navidad" ? (i%3?"❄":"✦") : (i%3?"✦":"•")}))),
+    el("span",{class:"fiesta28-e","aria-hidden":"true",text:x.e}),
+    el("div",{class:"fiesta28-tx"}, el("b",{text:x.t}), el("span",{text:x.d}), el("small",{text:"— Hey Blackk"})),
+    el("button",{class:"fiesta28-x",type:"button","aria-label":"Cerrar saludo",text:"✕",onclick:e=>{ try{ localStorage.setItem(k,"1"); }catch(_){} e.currentTarget.closest(".fiesta28").remove(); }}));
+  return b;
 }
 /* 3.9zj · Cumpleaños en el panel (llega con el resumen del día). */
 function slotCumple(R){
@@ -941,7 +979,7 @@ async function jornada(body, j){
   if (j.cumple) card.append(bloqueCumple(Object.assign({}, j.cumple, {mios:null}), cumpleOpts));
   card.append(el("div",{class:"row"},
     el("button",{class:"btn",type:"button",text:"⏱️ Mis horas",onclick:()=>misHoras(body)}),
-    el("button",{class:"btn",type:"button",text:"🧾 Mis registros y correcciones",onclick:()=>misRegistros(body)}),
+    el("button",{class:"btn olvido28",type:"button",text:"🕒 Me olvidé de fichar",onclick:()=>misRegistros(body)}),
     j.vac ? el("button",{class:"btn",type:"button",text:"🏖️ Mis vacaciones",onclick:()=>{ clearTimeout(F.t); location.hash="#/empleados/vacaciones"; }}) : null,
     el("span",{class:"spacer"}), F.compartido ? el("button",{class:"btn",type:"button",text:"Terminar y cerrar sesión",onclick:()=>{ finFichada(); salir("Sesión cerrada"); }}) : null,
     el("button",{class:"btn",type:"button",text:F.compartido?"Ir al inicio":"Terminar",onclick:()=>cerrarFichada(body)})));
@@ -957,10 +995,11 @@ function formAbierta(body, ab){
   const h = el("input",{type:"time",value:"18:00","aria-label":"Hora de salida"}), m = el("input",{type:"text",maxlength:"300",placeholder:"Motivo (ej.: me fui sin fichar la salida)","aria-label":"Motivo"});
   const b = el("button",{class:"btn primary",type:"submit",text:"Enviar y seguir"});
   return el("form",{class:"notice warn abierta",onsubmit:async e=>{ e.preventDefault(); if (m.value.trim().length<3) return toast("Contá brevemente el motivo."); spinBtn(b,"Enviando…");
-      try{ await api("solicitarCorreccion", F.token, {fecha:ab.fecha, tipo:"salida", horaPropuesta:h.value, motivo:m.value}); toast("✅ Corrección enviada. Ya podés fichar."); jornada(body); }
+      try{ const r = await api("solicitarCorreccion", F.token, {fecha:ab.fecha, tipo:"salida", horaPropuesta:h.value, motivo:m.value});
+        toast(r && r.auto ? "✅ Listo: tu salida quedó cargada. Ya podés fichar." : "📨 Enviada: la revisa un jefe."+(r && r.motivoNoAuto ? " ("+r.motivoNoAuto.replace(/: lo revisa un jefe\.?$/,"")+")" : "")+" Ya podés fichar."); jornada(body); }
       catch(x){ unspin(b); toast(msgErr(x)); } }},
     el("b",{text:`⚠️ Tenés una entrada abierta del ${fmtF(ab.fecha)} a las ${ab.hora} sin salida.`}),
-    el("span",{text:"Para fichar hoy, indicá a qué hora saliste ese día. Un jefe lo revisa y queda registrado (tu fichaje original no se modifica)."}),
+    el("span",{text:"Para fichar hoy, indicá a qué hora saliste ese día. Si es un olvido de los últimos días, se ajusta solo; si no, lo revisa un jefe. Queda registrado."}),
     el("div",{class:"grid2"}, el("label",{class:"f"},"Hora de salida",h), el("label",{class:"f"},"Motivo",m)), b);
 }
 /* Aviso del primer uso (una vez por persona y teléfono). El botón «Entendido» pide la ubicación EN EL MISMO TOQUE (gesto de la persona). */
@@ -1168,24 +1207,28 @@ async function misRegistros(body){
   const tb = el("tbody");
   L.forEach(x=>tb.append(el("tr",{}, el("td",{class:"mono",text:fmtF(x.fecha)}), el("td",{text:x.tipo==="salida"?"Salida":"Entrada"}),
     el("td",{class:"mono",text:(x.horaCorregida? x.horaCorregida+" (corr.)" : (x.hora||"").slice(0,5))}),
-    el("td",{},el("span",{class:"pill "+(x.estado==="valido"?"ok":x.estado==="revisar"?"warn":""),text:x.estado})), el("td",{text:x.modo==="manual"?"Manual":x.modo==="correccion"?"Corrección":"Automático"}))));
+    el("td",{},el("span",{class:"pill "+(x.estado==="valido"?"ok":x.estado==="revisar"?"warn":""),text:x.estado})), el("td",{text:x.origen==="autocorreccion"?"Olvido (cargado por vos)":x.modo==="manual"?"Manual":x.modo==="correccion"?"Corrección":"Automático"}))));
   if (!L.length) tb.append(el("tr",{},el("td",{colspan:"5",class:"empty",text:"Todavía no tenés fichajes."})));
   const ts = el("tbody");
   Sol.forEach(c=>ts.append(el("tr",{}, el("td",{class:"mono",text:fmtF(c.fecha)}), el("td",{text:(c.clase==="manual"?"Fichaje manual · ":"Corrección · ")+(c.tipo==="salida"?"salida":"entrada")}),
-    el("td",{class:"mono",text:c.hora}), el("td",{}, el("span",{class:"pill "+(c.estado==="aprobada"?"ok":c.estado==="rechazada"?"bad":"warn"),text:c.estado})), el("td",{text:c.comentario?("Motivo del rechazo: "+c.comentario):c.motivo}))));
+    el("td",{class:"mono",text:c.hora}), el("td",{}, el("span",{class:"pill "+(c.estado==="aprobada"?"ok":c.estado==="rechazada"?"bad":"warn"),text:c.auto?"ajustado solo":c.estado})), el("td",{text:c.comentario?("Motivo del rechazo: "+c.comentario):c.motivoNoAuto?(c.motivo+" · "+c.motivoNoAuto):c.motivo}))));
   if (!Sol.length) ts.append(el("tr",{},el("td",{colspan:"5",class:"empty",text:"Sin solicitudes."})));
-  const f = el("input",{type:"date",value:hoy(),max:hoy()}), t = el("select",{}, el("option",{value:"entrada",text:"Entrada"}), el("option",{value:"salida",text:"Salida"}));
-  const h = el("input",{type:"time",value:"09:00"}), m = el("input",{type:"text",maxlength:"300",placeholder:"Motivo (ej.: me olvidé de fichar)"});
-  const b = el("button",{class:"btn primary",type:"submit",text:"Enviar solicitud"});
+  const ayer = fechaLocal(new Date(Date.now()-864e5));
+  const f = el("input",{type:"date",value:ayer,max:hoy()}), t = el("select",{}, el("option",{value:"salida",text:"Salida"}), el("option",{value:"entrada",text:"Entrada"}));
+  const h = el("input",{type:"time",value:"17:00"}), m = el("input",{type:"text",maxlength:"300",placeholder:"Ej.: me olvidé de fichar la salida"});
+  const b = el("button",{class:"btn primary",type:"submit",text:"Guardar la hora"});
+  // 3.9zz28 · Pedido de María: si te olvidaste de fichar, cargás la hora y se ajusta sola (sin pasar por RR. HH.)
+  body.append(el("form",{class:"card olvido28-card",onsubmit:async e=>{ e.preventDefault(); if (m.value.trim().length<3) return toast("Contá brevemente qué pasó."); spinBtn(b,"Guardando…");
+        try{ const r = await api("solicitarCorreccion", F.token, {fecha:f.value, tipo:t.value, horaPropuesta:h.value, motivo:m.value});
+          toast(r && r.auto ? `✅ Listo: tu ${t.value} de las ${h.value} quedó cargada.` : "📨 Enviada: esta la revisa un jefe."+(r && r.motivoNoAuto ? " "+r.motivoNoAuto : "")); misRegistros(body); }
+        catch(x){ unspin(b); toast(msgErr(x)); } }},
+      el("h2",{text:"🕒 ¿Te olvidaste de fichar?"}),
+      el("p",{class:"lead",text:"Cargá la hora real de la entrada o salida que te olvidaste y se ajusta sola, si es de los últimos 3 días y está dentro de tu horario. Lo de hoy fichalo en el momento con la app; si no, lo revisa un jefe. Cambiar un fichaje que ya existe también lo revisa un jefe. Todo queda registrado."}),
+      el("div",{class:"grid2"}, el("label",{class:"f"},"¿Qué te olvidaste?",t), el("label",{class:"f"},"Día",f), el("label",{class:"f"},"Hora real",h)), el("label",{class:"f"},"Qué pasó",m),
+      el("div",{class:"row"}, b, el("button",{class:"btn",type:"button",text:"Volver",onclick:()=>jornada(body)}))));
   body.append(el("div",{class:"card"}, el("h2",{text:"Mis últimos fichajes"}),
       el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Fecha","Tipo","Hora","Estado","Modo"].map(x=>el("th",{text:x})))), tb))),
-    el("div",{class:"card"}, el("h2",{text:"Mis solicitudes"}), el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Fecha","Pedido","Hora","Estado","Detalle"].map(x=>el("th",{text:x})))), ts))),
-    el("form",{class:"card",onsubmit:async e=>{ e.preventDefault(); spinBtn(b,"Enviando…");
-        try{ await api("solicitarCorreccion", F.token, {fecha:f.value, tipo:t.value, horaPropuesta:h.value, motivo:m.value}); toast("✅ Solicitud enviada. La revisa un jefe."); misRegistros(body); }
-        catch(x){ unspin(b); toast(msgErr(x)); } }},
-      el("h2",{text:"Pedir una corrección"}), el("p",{class:"lead",text:"Tu registro original no se modifica: un jefe aprueba o rechaza el cambio y queda constancia."}),
-      el("div",{class:"grid2"}, el("label",{class:"f"},"Fecha",f), el("label",{class:"f"},"Tipo",t), el("label",{class:"f"},"Hora correcta",h)), el("label",{class:"f"},"Motivo",m),
-      el("div",{class:"row"}, b, el("button",{class:"btn",type:"button",text:"Volver",onclick:()=>jornada(body)}))));
+    el("div",{class:"card"}, el("h2",{text:"Mis correcciones"}), el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Fecha","Pedido","Hora","Estado","Detalle"].map(x=>el("th",{text:x})))), ts))));
 }
 /* 3.9zz21 · Pedido de María: al fichar, cada persona ve cuántas horas TOTALES lleva en el mes, si cumplió lo pactado (felicitación)
    y si lo superó («Bonus Extra»), con acceso al detalle de horas totales y horas de más. Solo lectura (resumenHoras propias).
@@ -1331,9 +1374,12 @@ function vFichadas(main){
     D.correcciones.slice().sort((a,b)=>(a.estado==="pendiente"?0:1)-(b.estado==="pendiente"?0:1)||b.creado.localeCompare(a.creado)).forEach(c=>{
       const acc = c.estado==="pendiente" ? el("span",{class:"row"},
         el("button",{class:"btn sm",type:"button",text:"✔ Aprobar",onclick:async()=>{ try{ await apiS("resolverCorreccion",c.id,true,""); toast("Corrección aprobada"); cargar(); }catch(e){ toast(msgErr(e)); } }}),
-        el("button",{class:"btn sm danger",type:"button",text:"✖ Rechazar",onclick:()=>rechazarSolicitud(c, cargar)})) : el("span",{text:(c.resueltoPor||"")+(c.comentario?" · "+c.comentario:"")});
+        el("button",{class:"btn sm danger",type:"button",text:"✖ Rechazar",onclick:()=>rechazarSolicitud(c, cargar)}))
+        : c.auto && c.estado==="aprobada" ? el("span",{class:"row"}, el("span",{class:"hint",text:"Se ajustó sola · "+(c.comentario||"")}),
+            el("button",{class:"btn sm danger",type:"button",text:"Anular",onclick:async()=>{ const mo = prompt(`Anular el olvido de ${c.nombre} (${c.tipo||"entrada"} ${fmtF(c.fecha)} ${c.horaPropuesta}). Motivo (la persona lo ve):`); if (!mo || mo.trim().length<5) return toast("Escribí el motivo (5 letras o más)."); try{ await apiS("anularAutocorreccion", c.id, mo.trim()); toast("Ajuste anulado"); cargar(); }catch(e){ toast(msgErr(e)); } }}))
+        : el("span",{text:(c.resueltoPor||"")+(c.comentario?" · "+c.comentario:"")});
       tc.append(el("tr",{}, el("td",{class:"mono",text:fmtF(c.fecha)}), el("td",{text:c.nombre}), el("td",{text:(c.clase==="manual"?"Manual · ":"")+(c.tipo||"entrada")}), el("td",{class:"mono",text: c.clase==="manual" ? (c.horaSolicitada||c.horaPropuesta||"").slice(0,5)+" (hora del pedido)" : (c.horaOriginal||"sin registro").slice(0,5)+" → "+c.horaPropuesta}),
-        el("td",{}, c.motivo||"", c.foto ? el("button",{class:"btn sm",type:"button",text:"📷 Foto",style:"margin-left:6px",onclick:async ev=>{ const bt=ev.currentTarget; spinBtn(bt,"…"); try{ const src = await apiS("fotoCorreccion", c.id); if(!okImg(src)) throw 0; verFoto(src, `${c.nombre} · manual ${c.tipo||""} ${fmtF(c.fecha)}`); }catch(e){ toast("No se pudo cargar la foto."); } finally{ unspin(bt); } }}) : null), el("td",{},el("span",{class:"pill "+(c.estado==="aprobada"?"ok":c.estado==="rechazada"?"bad":"warn"),text:c.estado})), el("td",{},acc)));
+        el("td",{}, c.motivo||"", c.foto ? el("button",{class:"btn sm",type:"button",text:"📷 Foto",style:"margin-left:6px",onclick:async ev=>{ const bt=ev.currentTarget; spinBtn(bt,"…"); try{ const src = await apiS("fotoCorreccion", c.id); if(!okImg(src)) throw 0; verFoto(src, `${c.nombre} · manual ${c.tipo||""} ${fmtF(c.fecha)}`); }catch(e){ toast("No se pudo cargar la foto."); } finally{ unspin(bt); } }}) : null), el("td",{},el("span",{class:"pill "+(c.estado==="aprobada"?"ok":c.estado==="rechazada"?"bad":"warn"),text:c.auto?"ajustada sola (olvido)":c.estado})), el("td",{},acc)));
     });
     if (!D.correcciones.length) tc.append(el("tr",{},el("td",{colspan:"7",class:"empty",text:"Sin solicitudes de corrección."})));
     body.append(el("div",{class:"card"}, el("h2",{text:"Solicitudes (correcciones y fichajes manuales)"}), el("div",{class:"tablewrap"}, el("table",{}, el("thead",{},el("tr",{}, ...["Fecha","Empleado","Tipo","Cambio","Motivo","Estado",""].map(x=>el("th",{text:x})))), tc))));
@@ -1407,7 +1453,7 @@ function hojasIngresos(r){
   return [
     H("Jornadas", ["Fecha","Empleado","Usuario","Sucursal","Entradas y salidas","Horas","Revisión"], r.jornadas.map(j=>[fmtF(j.fecha),j.nombre,j.legajo,j.sucursal||"",paresTxt(j.pares),j.minutos==null?"":horas(j.minutos),j.incompleto?"Incompleto":""])),
     H("Fichadas", ["Fecha","Empleado","Usuario","Sucursal","Tipo","Modo","Hora","Hora corregida","Estado","Ubicación","Distancia (m)","Precisión (m)","Latitud","Longitud","Foto","Observación","Revisado por"], r.lista.map(x=>[fmtF(x.fecha),x.nombre,x.legajo,x.sucursal||"",x.tipo,x.modo||"",x.hora,x.horaCorregida,x.estado,GEO_TXT[x.geoResultado]||x.geoResultado,x.distancia??"",x.precision??"",x.latitud??"",x.longitud??"",x.tieneFoto?"Sí":"No",x.observacion,x.revisadoPor])),
-    H("Correcciones", ["Fecha","Empleado","Tipo","Hora original","Hora propuesta","Motivo","Estado","Resuelto por"], r.correcciones.map(c=>[fmtF(c.fecha),c.nombre,c.tipo||"entrada",c.horaOriginal,c.horaPropuesta,c.motivo,c.estado,c.resueltoPor||""])),
+    H("Correcciones", ["Fecha","Empleado","Tipo","Hora original","Hora propuesta","Motivo","Estado","Resuelto por"], r.correcciones.map(c=>[fmtF(c.fecha),c.nombre,c.tipo||"entrada",c.horaOriginal,c.horaPropuesta,c.motivo,c.auto?"ajustada sola (olvido)":c.estado,c.resueltoPor||""])),
     H("Sin entrada (revisar)", ["Fecha","Empleado","Usuario"], r.pendientes.map(p=>[fmtF(p.fecha),p.nombre,p.legajo]))
   ];
 }
@@ -1417,7 +1463,7 @@ async function xlsxIngresos(r){
     filas.forEach(f=>ws.addRow(f.map(v=>typeof v==="string" && /^[=+\-@]/.test(v) ? "'"+v : v))); ws.columns.forEach(c=>c.width=18); };
   hoja("Jornadas", ["Fecha","Empleado","Usuario","Sucursal","Entradas y salidas","Horas","Revisión"], r.jornadas.map(j=>[fmtF(j.fecha),j.nombre,j.legajo,j.sucursal||"",paresTxt(j.pares),j.minutos==null?"":horas(j.minutos),j.incompleto?"Incompleto":""]));
   hoja("Fichadas", ["Fecha","Empleado","Usuario","Sucursal","Tipo","Modo","Hora","Hora corregida","Estado","Ubicación","Distancia (m)","Precisión (m)","Latitud","Longitud","Foto","Observación","Revisado por"], r.lista.map(x=>[fmtF(x.fecha),x.nombre,x.legajo,x.sucursal||"",x.tipo,x.modo||"",x.hora,x.horaCorregida,x.estado,GEO_TXT[x.geoResultado]||x.geoResultado,x.distancia??"",x.precision??"",x.latitud??"",x.longitud??"",x.tieneFoto?"Sí":"No",x.observacion,x.revisadoPor]));
-  hoja("Correcciones", ["Fecha","Empleado","Tipo","Hora original","Hora propuesta","Motivo","Estado","Resuelto por"], r.correcciones.map(c=>[fmtF(c.fecha),c.nombre,c.tipo||"entrada",c.horaOriginal,c.horaPropuesta,c.motivo,c.estado,c.resueltoPor||""]));
+  hoja("Correcciones", ["Fecha","Empleado","Tipo","Hora original","Hora propuesta","Motivo","Estado","Resuelto por"], r.correcciones.map(c=>[fmtF(c.fecha),c.nombre,c.tipo||"entrada",c.horaOriginal,c.horaPropuesta,c.motivo,c.auto?"ajustada sola (olvido)":c.estado,c.resueltoPor||""]));
   hoja("Sin entrada (revisar)", ["Fecha","Empleado","Usuario"], r.pendientes.map(p=>[fmtF(p.fecha),p.nombre,p.legajo]));
   return wb.xlsx.writeBuffer();
 }
@@ -2154,13 +2200,14 @@ async function vKPI(main){
     act ? el("span",{class:"hint",text:"Última lectura de la planilla: "+fechaHora(act)}) : null,
     tiene("cierre") ? el("button",{class:"btn sm",type:"button",text:"↻ Sincronizar",onclick:async e=>{ spinBtn(e.target,"Leyendo…"); try{ await apiS("sincronizarCierre"); main.textContent=""; route(); }catch(x){ unspin(e.target); toast(msgErr(x)); } }}) : null));
   // ----- 3.3: resumen hablado (arriba del tablero) y feriados
+  // 3.9zz28 · Pedido de María: arriba, lo que vende cada punto de venta (Contabilium) y el top 10 de productos
+  { const cc = cardCanales(K); if (cc) body.append(cc); body.append(cardTop10_28()); }
   body.append(barraAudio(K.audio));
   { const cx = cardContexto(K.contexto); if (cx) body.append(cx); }   // 3.7: dólar y noticias que pueden impactar
   // 3.9 · Ventas de todos los canales (Contabilium), grandes cuentas (Control ingreso) y experiencia en Google
   { const recargar = ()=>{ main.textContent=""; route(); };
     const cq = cardQuienVendio(K); if (cq) body.append(cq);   // 3.9za
     const cpg = cardPlanPagos39(); if (cpg) body.append(cpg);   // 3.9ze
-    const cc = cardCanales(K); if (cc) body.append(cc);
     const cg = cardGrandes(K); if (cg) body.append(cg);
     body.append(cardGoogle(K, recargar)); }
   const fb = bannerFeriados(K.feriados, {confirmar: tiene("cierre"), alConfirmar: ()=>{ main.textContent=""; route(); }});
@@ -2319,7 +2366,7 @@ const ICO_CANAL = {Palermo:"🏬", Lima:"🏪", Janette:"🛍️", Web:"🌐", "
 function cardCanales(K){
   const X = K && K.canales; if (!X || !X.canales.length) return null;
   const mesN = capi(mesLargo(X.mes).split(" ")[0]), maN = mesLargo(X.mesAnt).split(" ")[0], T = X.total;
-  const card = el("div",{class:"card"}, el("h2",{text:"📈 Ventas por canal"}),
+  const card = el("div",{class:"card"}, el("h2",{text:"🏬 Lo que vende cada punto de venta"}),
     el("p",{class:"lead",text:`${mesN} hasta hoy, comparado con ${maN} a esta altura y con el mismo período del año pasado.`}));
   // Total de la marca + participación de cada canal
   card.append(el("div",{class:"hkpis"},
@@ -2358,6 +2405,26 @@ function botonesCanales(){
     catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos. Revisá internet y probá de nuevo." : msgErr(e)); } unspin(b); };
   bx.onclick = ()=>ir(bx,"xlsx"); bp.onclick = ()=>ir(bp,"pdf");
   return el("div",{class:"row descargas37"}, el("span",{class:"hint",text:"Detalle por día (90 días), por mes, grandes cuentas y Google:"}), bx, bp);
+}
+/* 3.9zz28 · Top 10 de productos más vendidos (Contabilium, últimos 30 días, todos los puntos de venta). Se pide aparte
+   porque la primera lectura del día recorre el detalle de cada comprobante (hasta ~1 minuto); después queda guardado 6 h. */
+function cardTop10_28(){
+  const caja = el("div",{class:"stack"}, el("div",{class:"skel28"}, el("span",{class:"spin28","aria-hidden":"true"}), el("span",{text:"Armando el ranking con las ventas de Contabilium… la primera vez del día puede tardar hasta un minuto."})));
+  const card = el("div",{class:"card top28"}, el("h2",{text:"🏆 Top 10 de lo más vendido"}),
+    el("p",{class:"lead",text:"Últimos 30 días, todos los puntos de venta. Talles y colores del mismo modelo van juntos."}), caja);
+  apiS("topProductos").then(T=>{ caja.textContent="";
+    if (!T || !T.top || !T.top.length){ caja.append(el("p",{class:"hint",text:"Sin ventas de productos en estos días."})); return; }
+    const max = T.top[0].unidades || 1;
+    caja.append(el("ol",{class:"top28-l"}, T.top.map((x,i)=>el("li",{style:`--i:${i}`},
+      el("span",{class:"top28-n"+(i<3?" podio":""),text:String(i+1)}),
+      el("div",{class:"top28-b"},
+        el("div",{class:"top28-h"}, el("b",{text:capi(String(x.modelo).toLowerCase())}), el("span",{class:"top28-u num",text:x.unidades+" u"})),
+        el("div",{class:"top28-bar","aria-hidden":"true"}, el("i",{style:`width:${Math.max(4,Math.round(x.unidades*100/max))}%`})),
+        el("div",{class:"hint",text:`${moneyK(x.importe)} · ${(x.canales||[]).slice(0,3).map(c=>(ICO_CANAL[c.canal]||"")+" "+c.canal+" "+c.u).join(" · ")}`}))))),
+      T.leidos!=null && T.leidos<T.comprobantes ? el("p",{class:"notice warn",text:`Ranking parcial: se leyeron ${T.leidos} de ${T.comprobantes} comprobantes (Contabilium respondió lento). Probá más tarde.`}) : null,
+      el("p",{class:"hint",text:`Del ${fmtF(T.desde)} al ${fmtF(T.hasta)} · ${T.comprobantes} comprobantes · ${T.unidadesTotal} unidades en total. Sin bolsas ni packaging y restando devoluciones (notas de crédito).`}));
+  }).catch(e=>{ caja.textContent=""; caja.append(el("p",{class:"notice warn",text:"No se pudo armar el ranking: "+msgErr(e)})); });
+  return card;
 }
 function cardGrandes(K){
   const G = K && K.grandesCuentas; if (!G || !G.clientes) return null;
@@ -3544,24 +3611,17 @@ function cardResumen27(D, R){
         el("p",{class:"lead r27-lead",text:`Lo que más se lleva la plata es ${mayor.sector.toLowerCase()}: ${moneyK(mayor.monto)} (${pct27(mayor.monto,tot)} % de los gastos).`}),
         barras27(L, tot, "#DC2626"),
         X.ret ? el("p",{class:"hint",text:`Aparte de los gastos: ${moneyK(X.ret)} de retiros de socios.`}) : null); }
-    // 3 · Ventas por canal
-    if (X.canales.length){ const tot = X.canales.reduce((a,x)=>a+x.monto,0);
-      caja.append(el("h3",{text:"🛍️ Ventas por canal"}),
-        el("p",{class:"hint",text:`Facturado en Contabilium, con IVA: ${moneyK(tot)}${X.comprobantes?` en ${X.comprobantes} comprobantes`:""}.`}),
-        barras27(X.canales, tot)); }
-    // 4 · Grandes cuentas (solo María)
-    if (D.maria && R.gcSS27 && (R.gcSS27.cuentas||[]).length){ const G = normGC27(R.gcSS27), Lc = G.cuentas.filter(c=>c.debe||c.aFavor||c.pedido);
-      caja.append(el("h3",{text:"🤝 Grandes cuentas: lo que deben hoy"}),
-        el("div",{class:"tablewrap"}, el("table",{class:"compact r27-gc"},
-          el("thead",{}, el("tr",{}, el("th",{text:"Cuenta"}), el("th",{class:"n",text:"Debe hoy"}), el("th",{text:"Cómo se calcula"}))),
-          el("tbody",{}, Lc.map(c=>el("tr",{}, el("th",{scope:"row",text:c.granCuenta}),
-            el("td",{class:"n"+(c.debe?" neg":""),text:c.debe?moneyK(c.debe):c.aFavor?"a favor "+moneyK(c.aFavor):"al día"}),
-            el("td",{class:"hint",text:/plata|rosario/i.test(c.granCuenta)?"Seña 50 % + 50 % de cada factura":"Paga y se despacha: saldo de la planilla de Ivana"}))),
-            el("tr",{class:"tot38"}, el("th",{scope:"row",text:"Total"}), el("td",{class:"n",text:moneyK(G.debe)}), el("td",{}))))),
-        el("button",{class:"btn sm",type:"button",text:"Ver el detalle →",onclick:()=>{ const b=document.querySelector('.tab39[data-k="gc"]'); if(b){ b.click(); b.scrollIntoView({block:"start",behavior:"smooth"}); } }})); }
+    // 3.9zz28 · Pedido de María: «lo que salió de plata y lo que entró, así de simple». Ventas por canal → módulo Ventas; grandes cuentas → su pestaña.
+    const hist = M.filter(m=>m.mes<=X.mes).slice(-4).map(m=>(C&&C.mes===m.mes) ? Object.assign({}, m, {ingresos:m.ingresos-(m.ctbFalta||0)}) : m);
+    if (hist.length>1){ const mx = Math.max(...hist.map(m=>Math.max(m.ingresos||0,m.egresos||0)))||1;
+      caja.append(el("h3",{text:"📅 Últimos meses"}), el("div",{class:"ee28"}, hist.map(m=>el("div",{class:"ee28-m"},
+        el("div",{class:"ee28-bars","aria-hidden":"true"}, el("i",{class:"in",style:`height:${Math.round((m.ingresos||0)*100/mx)}%`}), el("i",{class:"out",style:`height:${Math.round((m.egresos||0)*100/mx)}%`})),
+        el("b",{text:capi(mesLargo(m.mes).split(" ")[0]).slice(0,3)}),
+        el("span",{class:"hint",text:`+${moneyK(m.ingresos||0)}`}), el("span",{class:"hint",text:`−${moneyK(m.egresos||0)}`})))),
+        el("div",{class:"row",style:"gap:14px;font-size:12.5px"}, el("span",{}, el("i",{class:"dot38",style:"background:#16A34A"}), " Entró"), el("span",{}, el("i",{class:"dot38",style:"background:#DC2626"}), " Salió"))); }
   };
   opciones.forEach(X=>{ const b = el("button",{class:"btn sm",type:"button","data-k":X.mes,text:capi(mesLargo(X.mes))+(X.enCurso?" (en curso)":"")}); b.onclick=()=>ver(X); segs.append(b); });
-  card.append(el("div",{class:"row"}, el("h2",{style:"margin:0",text:"📊 Resumen del mes"}), el("span",{class:"spacer"}), opciones.length>1 ? segs : null), caja);
+  card.append(el("div",{class:"row"}, el("h2",{style:"margin:0",text:"💵 Qué entró y qué salió"}), el("span",{class:"spacer"}), opciones.length>1 ? segs : null), caja);
   const def = opciones.find(x=>x.enCurso && dia>10) || opciones.find(x=>!x.enCurso) || opciones[0];
   ver(def); return card;
 }
@@ -3617,9 +3677,9 @@ function pintarFinanzas(body, D, recargar){
   const tabs = [
     D.maria && R.cierre && R.cierre.checklists ? ["cierre","✅ Mi cierre", ()=>tabCierre(R)] : null,   // 3.9zm · primero: la guía de trabajo
     D.maria && R.liquidez ? ["liq","💧 Liquidez y pagos", ()=>tabLiquidez39(R)] : null,
-    ["ventas","🛍️ Ventas y productos", ()=>tabVentas(R, PR, K)],
-    ["plata","💵 La plata", ()=>tabPlata(R, U, S)],
     D.maria && (R.gcSS27 || R.cobranzas || R.anticipos || R.cuentasCorrientes) ? ["gc","🤝 Grandes cuentas", ()=>tabGrandes(R)] : null,
+    ["plata","💵 La plata", ()=>tabPlata(R, U, S)],
+    ["ventas","🛍️ Ventas y productos", ()=>tabVentas(R, PR, K)],
     // 3.9zm · «Cobranzas a validar» pasó adentro de Mi cierre, ordenada por pasos
     D.maria ? ["control","🔎 Control", ()=>tabControl(D, R, K, recargar)] : null].filter(Boolean);   // 3.9zz12 · el control del Templete es solo de María
   body.append(pestanas39("fin", tabs));
@@ -3726,6 +3786,16 @@ function tabPlata(R, U, S){
 /** Pestaña Grandes cuentas (solo María): temporada SS27 primero; cobranzas y el detalle, plegados. */
 function tabGrandes(R){
   const out = [];
+  // 3.9zz28 · Pedido de María: la planilla de cuentas corrientes de cada cliente TAL CUAL, con todo el detalle, en Excel o PDF
+  { const bx = el("button",{class:"btn primary",type:"button",text:"⬇️ Excel"}), bp = el("button",{class:"btn",type:"button",text:"⬇️ PDF"});
+    const ir = async (b, fmt)=>{ spinBtn(b, fmt==="xlsx"?"Armando el Excel…":"Armando el PDF…");
+      try{ const D = await apiS("descargaCtaCte"); await (fmt==="xlsx" ? exportarXLSX37(D) : exportarPDF37(D)); toast(`✅ ${Math.max(0,D.hojas.length-1)} cuentas corrientes descargadas.`); }
+      catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos. Revisá internet y probá de nuevo." : msgErr(e)); }
+      unspin(b); };
+    bx.onclick = ()=>ir(bx,"xlsx"); bp.onclick = ()=>ir(bp,"pdf");
+    out.push(el("div",{class:"card cc28"}, el("h2",{text:"📒 Cuentas corrientes de cada cliente"}),
+      el("p",{class:"lead",text:"Igual que la planilla de cuentas corrientes: una hoja por cliente con fecha, comprobante, detalle, factura, pago, descuento y saldo, más un resumen con el saldo de cada uno."}),
+      el("div",{class:"row"}, bx, bp))); }
   { const cp = cardPlanPagos39(); if (cp) out.push(cp); }   // 3.9ze
   if (R.gcSS27 && R.gcSS27.cuentas.length){ const G = R.gcSS27;
     // 3.9zz25 · sin descontar dos veces el saldo a favor: «Hoy» = lo que pide la regla del 50 %
@@ -4971,7 +5041,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz27";
+const APP_V = "3.9zz28";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
