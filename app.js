@@ -3625,6 +3625,37 @@ function cardResumen27(D, R){
   const def = opciones.find(x=>x.enCurso && dia>10) || opciones.find(x=>!x.enCurso) || opciones[0];
   ver(def); return card;
 }
+/* 3.9zz29 · Pedido de María (23/12): las cuentas corrientes de los mayoristas a la vista en Finanzas, con un desplegable por cliente
+   que muestra su planilla tal cual (mismas columnas y filas) y se descarga en Excel o PDF: esa cuenta o todas. Solo lectura. */
+function cardCtaCte29(){
+  const sel = el("select",{"aria-label":"Elegí la cuenta corriente"}), caja = el("div",{class:"stack"}, el("div",{class:"skel28"}, el("span",{class:"spin28","aria-hidden":"true"}), el("span",{text:"Leyendo la planilla de cuentas corrientes…"})));
+  const bx = el("button",{class:"btn primary",type:"button",text:"⬇️ Excel de esta cuenta"}), bp = el("button",{class:"btn",type:"button",text:"⬇️ PDF de esta cuenta"}), bt = el("button",{class:"btn",type:"button",text:"⬇️ Todas (Excel)"});
+  const card = el("div",{class:"card cc28"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:"📒 Cuentas corrientes"}), el("span",{class:"spacer"}), sel), caja, el("div",{class:"row descargas37"}, bx, bp, bt));
+  [bx,bp,bt,sel].forEach(x=>x.disabled=true);
+  const plata = v => typeof v==="number" ? (v<0?"− ":"")+"$ "+Math.abs(Math.round(v)).toLocaleString("es-AR") : (v==null?"":String(v));
+  let D = null;
+  const una = h => Object.assign({}, D, {titulo:"Cuenta corriente · "+h.nombre+(h.cliente?" · "+h.cliente:""), archivo:"Cuenta-corriente-"+String(h.nombre).replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g,"-"), hojas:[h]});
+  const ver = () => { caja.textContent = ""; const h = D.hojas[Number(sel.value)]; if (!h) return;
+    const s = typeof h.saldo==="number" ? h.saldo : null;
+    caja.append(el("div",{class:"hkpis"},
+      hk("Saldo según la planilla", s==null?"–":plata(Math.abs(s)), h.estado + (h.nota?" · "+h.nota:""), s>0?"neg":s<0?"pos":""),
+      hk("Movimientos", String(h.filas.length), h.filas.length ? "último: "+(h.filas[h.filas.length-1][0]||"sin fecha") : "")),
+      el("div",{class:"tablewrap"}, el("table",{class:"compact cc29"},
+        el("thead",{}, el("tr",{}, h.columnas.map((c,j)=>el("th",{class:(h.dinero||[]).includes(j)?"n":"",text:c})))),
+        el("tbody",{}, h.filas.map(f=>el("tr",{}, f.map((v,j)=>el("td",{class:(h.dinero||[]).includes(j)?"n mono":"",text:(h.dinero||[]).includes(j)?plata(v===""?null:v):String(v??"")}))))))),
+      el("p",{class:"hint",text:`Igual que la hoja «${h.nombre}» de «HeyBlackk - Cuentas Corrientes Mayoristas», modificada ${fechaHora(D.modificado)}.`})); };
+  const bajar = async (b, fmt, todas) => { spinBtn(b, "Armando…");
+    try{ const X = todas ? D : una(D.hojas[Number(sel.value)]); await (fmt==="xlsx" ? exportarXLSX37(X) : exportarPDF37(X)); toast("✅ Descargado"); }
+    catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos. Revisá internet y probá de nuevo." : msgErr(e)); } unspin(b); };
+  bx.onclick = ()=>bajar(bx,"xlsx"); bp.onclick = ()=>bajar(bp,"pdf"); bt.onclick = ()=>bajar(bt,"xlsx",true);
+  sel.onchange = ver;
+  apiS("descargaCtaCte").then(R=>{ D = R; const L = D.hojas.map((h,i)=>[h,i]).filter(([h])=>h.nombre!=="Resumen");
+    if (!L.length){ caja.textContent=""; caja.append(el("p",{class:"hint",text:"La planilla no tiene cuentas cargadas."})); return; }
+    L.forEach(([h,i])=>{ const s = typeof h.saldo==="number" ? h.saldo : 0; sel.append(el("option",{value:String(i),text:`${h.nombre}${h.cliente?" · "+capi(String(h.cliente).toLowerCase().trim()):""} — ${s>0?"debe "+moneyK(s):s<0?"a favor "+moneyK(-s):"al día"}`})); });
+    [bx,bp,bt,sel].forEach(x=>x.disabled=false); ver();
+  }).catch(e=>{ if (/María y los dueños|PERM/i.test(msgErr(e))) card.remove(); else { caja.textContent=""; caja.append(el("p",{class:"notice warn",text:"No se pudo leer la planilla: "+msgErr(e)})); } });
+  return card;
+}
 /** Estado del punto único de sueldos a partir de cada persona (validado solo si la app validó a todos). */
 function estSue27(it){ const H = it._hijos, listo = h => h.estado==="validado"||h.estado==="marcado"||h.estado==="revisar";
   it.marcado = H.every(listo);
@@ -3672,6 +3703,7 @@ function pintarFinanzas(body, D, recargar){
 
   // 3.9zz27 · Pedido de María (01/12): una sola tarjeta clara (entró, salió, le queda, en qué se fue, ventas por canal, grandes cuentas). Lo demás, en las pestañas.
   { const cr = cardResumen27(D, R); if (cr) body.append(cr); }
+  body.append(cardCtaCte29());   // si el servidor no lo permite (no es María ni dueño), la tarjeta se quita sola   // 3.9zz29 · cuentas corrientes de cada cliente, a la vista
 
   // ===== 2 · Pestañas =====
   const tabs = [
@@ -3786,16 +3818,7 @@ function tabPlata(R, U, S){
 /** Pestaña Grandes cuentas (solo María): temporada SS27 primero; cobranzas y el detalle, plegados. */
 function tabGrandes(R){
   const out = [];
-  // 3.9zz28 · Pedido de María: la planilla de cuentas corrientes de cada cliente TAL CUAL, con todo el detalle, en Excel o PDF
-  { const bx = el("button",{class:"btn primary",type:"button",text:"⬇️ Excel"}), bp = el("button",{class:"btn",type:"button",text:"⬇️ PDF"});
-    const ir = async (b, fmt)=>{ spinBtn(b, fmt==="xlsx"?"Armando el Excel…":"Armando el PDF…");
-      try{ const D = await apiS("descargaCtaCte"); await (fmt==="xlsx" ? exportarXLSX37(D) : exportarPDF37(D)); toast(`✅ ${Math.max(0,D.hojas.length-1)} cuentas corrientes descargadas.`); }
-      catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos. Revisá internet y probá de nuevo." : msgErr(e)); }
-      unspin(b); };
-    bx.onclick = ()=>ir(bx,"xlsx"); bp.onclick = ()=>ir(bp,"pdf");
-    out.push(el("div",{class:"card cc28"}, el("h2",{text:"📒 Cuentas corrientes de cada cliente"}),
-      el("p",{class:"lead",text:"Igual que la planilla de cuentas corrientes: una hoja por cliente con fecha, comprobante, detalle, factura, pago, descuento y saldo, más un resumen con el saldo de cada uno."}),
-      el("div",{class:"row"}, bx, bp))); }
+  // 3.9zz29 · Las cuentas corrientes pasaron al frente de Finanzas (tarjeta «📒 Cuentas corrientes»).
   { const cp = cardPlanPagos39(); if (cp) out.push(cp); }   // 3.9ze
   if (R.gcSS27 && R.gcSS27.cuentas.length){ const G = R.gcSS27;
     // 3.9zz25 · sin descontar dos veces el saldo a favor: «Hoy» = lo que pide la regla del 50 %
@@ -5041,7 +5064,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz28";
+const APP_V = "3.9zz29";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
