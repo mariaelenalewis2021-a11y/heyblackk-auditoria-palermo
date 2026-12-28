@@ -2202,6 +2202,8 @@ async function vKPI(main){
   // ----- 3.3: resumen hablado (arriba del tablero) y feriados
   // 3.9zz28 · Pedido de María: arriba, lo que vende cada punto de venta (Contabilium) y el top 10 de productos
   { const cc = cardCanales(K); if (cc) body.append(cc); body.append(cardTop10_28()); }
+  // 3.9zz30 · Pedido de María (28/12): Palermo · gráfico de los días flojos y top 10 de la semana
+  { const g = cardFlojos30(K.comercial); if (g) body.append(g); const tp = cardTopPal30(K.comercial && K.comercial.topPalermo30); if (tp) body.append(tp); }
   body.append(barraAudio(K.audio));
   { const cx = cardContexto(K.contexto); if (cx) body.append(cx); }   // 3.7: dólar y noticias que pueden impactar
   // 3.9 · Ventas de todos los canales (Contabilium), grandes cuentas (Control ingreso) y experiencia en Google
@@ -2222,7 +2224,7 @@ async function vKPI(main){
   if (ej.children.length>1) body.append(ej);
   // ----- 3.3: ¿mes bajo? y acciones comerciales para Palermo · 3.5: días flojos y fechas especiales
   const acc = cardAccionesComerciales(C); if (acc) body.append(acc);
-  const df = cardDiasFlojos(C.diasFlojos); if (df) body.append(df);
+  // 3.9zz30 · la tabla de días flojos se reemplazó por el gráfico de arriba
   if (fe) body.append(fe);
   if ((C.recomendaciones||[]).length){
     const rc = el("div",{class:"recs"});
@@ -2753,6 +2755,31 @@ const SEM = {rojo:["🔴","Atención","bad"], amarillo:["🟡","A seguir","warn"
 const fdm = f => fmtF(f).slice(0,5);
 
 /* ---------- Días flojos (ventas por debajo del promedio de su mismo día de la semana) ---------- */
+/* 3.9zz30 · Palermo: venta de cada día (cierres de caja, últimos 31 días) contra lo normal de ese día de la semana. En rojo, los días flojos. */
+const norm30 = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().slice(0,3);
+function cardFlojos30(C){
+  const U = ((C && C.ultimos) || []).filter(d=>d && d.fecha && d.total>0); if (U.length < 5) return null;
+  const DS = (C.diaSemana||[]), NOM = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+  const prom = f => { const n = NOM[new Date(f+"T12:00:00").getDay()], d = DS.find(x=>norm30(x.nombre)===norm30(n)); return { nombre:n, p: d ? d.promedio : null }; };
+  const L = U.map(d=>{ const q = prom(d.fecha), r = q.p ? d.total/q.p : null; return Object.assign({}, d, { dia:q.nombre, normal:q.p, flojo: r!=null && r < 0.8 && !d.feriado }); });
+  const mx = Math.max(...L.map(d=>Math.max(d.total, d.normal||0))) || 1, fl = L.filter(d=>d.flojo);
+  const peor = DS.length ? DS.slice().sort((a,b)=>a.promedio-b.promedio)[0] : null;
+  const graf = el("div",{class:"fl30",role:"img","aria-label":`Venta diaria de Palermo, últimos ${L.length} días. ${fl.length} días flojos.`},
+    L.map(d=>el("div",{class:"fl30-d"+(d.flojo?" bad":""),title:`${d.dia} ${fdm(d.fecha)}: ${money(d.total)}${d.normal?` · lo normal un ${d.dia.toLowerCase()}: ${money(d.normal)}`:""}${d.feriado?` · feriado (${d.feriado})`:""}`},
+      el("div",{class:"fl30-b"}, el("i",{style:`height:${Math.max(2,Math.round(d.total*100/mx))}%`}), d.normal ? el("s",{style:`bottom:${Math.round(d.normal*100/mx)}%`}) : null),
+      el("span",{class:"n",text:d.fecha.slice(8,10)}))));
+  return el("div",{class:"card"}, el("h2",{text:"📉 Palermo · días flojos"}),
+    el("p",{class:"lead",text: fl.length ? `${fl.length} ${fl.length===1?"día flojo":"días flojos"} en los últimos ${L.length} días${peor?` · el día más flojo de la semana es el ${peor.nombre.toLowerCase()}`:""}.` : `Sin días flojos en los últimos ${L.length} días.`}),
+    graf,
+    el("div",{class:"row",style:"gap:14px;font-size:12.5px"}, el("span",{}, el("i",{class:"dot38",style:"background:#DC2626"}), " Día flojo (menos del 80 % de lo normal)"), el("span",{}, el("i",{class:"dot38",style:"background:#94A3B8"}), " Día normal"), el("span",{}, "— lo normal para ese día")),
+    fl.length ? el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;margin-top:8px"}, fl.slice(-8).reverse().map(d=>el("span",{class:"pill bad",text:`${d.dia} ${fdm(d.fecha)} · ${moneyK(d.total)}`}))) : null);
+}
+function cardTopPal30(T){
+  if (!T || !(T.lista||[]).length) return null;
+  return el("div",{class:"card"}, el("h2",{text:"🏆 Palermo · top 10 de la semana"}),
+    el("p",{class:"hint",text:`Contabilium · ${fmtF(T.desde)} al ${fmtF(T.hasta)}`}),
+    el("ol",{class:"top5 prod38"}, T.lista.slice(0,10).map(x=>el("li",{}, el("b",{text:x.nombre||x.codigo}), ` · ${x.unidades} u`))));
+}
 function cardDiasFlojos(D){
   if (!D || !((D.flojos||[]).length || D.diaMasFlojo)) return null;
   const card = el("div",{class:"card dias-flojos"}, el("h2",{text:"📉 Días flojos y cómo traccionarlos"}));
@@ -3625,6 +3652,46 @@ function cardResumen27(D, R){
   const def = opciones.find(x=>x.enCurso && dia>10) || opciones.find(x=>!x.enCurso) || opciones[0];
   ver(def); return card;
 }
+/* 3.9zz30 · Pedido de María (28/12): números claros y sin vueltas.
+   · Ventas de cada mes por punto de venta (web incluida), tal cual Contabilium, sin esperar a que se cargue el Templete.
+   · Lo que salió cada mes por rubro (Templete), con el detalle por cuenta al tocar el rubro. */
+const PV30 = ["Palermo","Lima","Janette","Web","Grandes cuentas"];
+function cardVentas30(R){
+  let V = R.ventasMes30;
+  if (!V || !V.length){ const FX = R.sectores && R.sectores.facturado; if (!FX) return null;   // datos guardados antes de 3.9zz30: los meses que había
+    V = FX.meses.map((m,i)=>({ mes:m, total:FX.totalConIva[i]||0, canal:FX.filas.reduce((o,f)=>{ o[f.canal]=f.valores[i]||0; return o; },{}) })); }
+  V = V.filter(m=>m.total || PV30.some(c=>m.canal[c]));
+  if (!V.length) return null;
+  const mh = hoyAR39().slice(0,7), cols = PV30.filter(c=>V.some(m=>m.canal[c]));
+  const tot = c => V.reduce((a,m)=>a+(m.canal[c]||0),0), totAll = V.reduce((a,m)=>a+m.total,0);
+  const filas = V.slice().reverse().map(m=>el("tr",{class:m.mes===mh?"cur30":""}, el("td",{class:"lab30",text:capi(mesLargo(m.mes).split(" ")[0])+(m.mes===mh?" (en curso)":"")}),
+    ...cols.map(c=>el("td",{class:"n",text:m.canal[c]?moneyK(m.canal[c]):"–"})), el("td",{class:"n"}, el("b",{text:moneyK(m.total)}))));
+  filas.push(el("tr",{class:"tot38"}, el("td",{class:"lab30",text:"Año "+V[0].mes.slice(0,4)}), ...cols.map(c=>el("td",{class:"n",text:moneyK(tot(c))})), el("td",{class:"n",text:moneyK(totAll)})));
+  return el("div",{class:"card v30"}, el("h2",{text:"🏬 Ventas por mes y punto de venta"}),
+    el("p",{class:"hint",text:"Contabilium · con IVA · menos notas de crédito"}),
+    el("div",{class:"tablewrap"}, el("table",{class:"compact t30"},
+      el("thead",{}, el("tr",{}, el("th",{text:"Mes"}), ...cols.map(c=>el("th",{class:"n",text:c})), el("th",{class:"n",text:"Total"}))),
+      el("tbody",{}, filas))));
+}
+function cardPagos30(R){
+  const P = R.pagosMes30; if (!P || !P.meses || !P.meses.length) return null;
+  const M = P.meses.slice(-6), off = P.meses.length - M.length, mh = P.mesHoy;
+  const cab = el("tr",{}, el("th",{text:"Rubro"}), ...M.map(m=>el("th",{class:"n",text:capi(mesTxt(m))+(m===mh?" *":"")})));
+  const vals = L => L.slice(off);
+  const body = el("tbody",{});
+  P.filas.filter(f=>!f.retiro).forEach(f=>{
+    const sub = f.cuentas.map(c=>el("tr",{class:"sub30",hidden:true}, el("td",{text:c.cuenta}), ...vals(c.valores).map(v=>el("td",{class:"n",text:v?moneyK(v):"–"}))));
+    const tr = el("tr",{class:"rub30",tabindex:"0",role:"button","aria-expanded":"false"}, el("td",{class:"lab30"}, el("span",{class:"car30",text:"▸ "}), (ICO_SECT[f.sector]||"•")+" "+f.sector), ...vals(f.valores).map(v=>el("td",{class:"n",text:v?moneyK(v):"–"})));
+    const tog = ()=>{ const ab = tr.getAttribute("aria-expanded")!=="true"; tr.setAttribute("aria-expanded", ab); tr.querySelector(".car30").textContent = ab?"▾ ":"▸ "; sub.forEach(x=>x.hidden=!ab); };
+    tr.onclick = tog; tr.onkeydown = e=>{ if (e.key==="Enter"||e.key===" "){ e.preventDefault(); tog(); } };
+    body.append(tr, ...sub); });
+  body.append(el("tr",{class:"tot38"}, el("td",{class:"lab30",text:"Total gastos"}), ...vals(P.totales).map(v=>el("td",{class:"n",text:moneyK(v)}))));
+  const ret = P.filas.find(f=>f.retiro);
+  if (ret && ret.total) body.append(el("tr",{class:"ret30"}, el("td",{class:"lab30",text:"👤 Retiros de socios (aparte)"}), ...vals(ret.valores).map(v=>el("td",{class:"n",text:v?moneyK(v):"–"}))));
+  return el("div",{class:"card p30"}, el("h2",{text:"💸 Lo que salió cada mes, por rubro"}),
+    el("p",{class:"hint",text:"Templete · tocá un rubro para ver sus cuentas"+(M.includes(mh)?" · * mes en curso":"")}),
+    el("div",{class:"tablewrap"}, el("table",{class:"compact t30"}, el("thead",{},cab), body)));
+}
 /* 3.9zz29 · Pedido de María (23/12): las cuentas corrientes de los mayoristas a la vista en Finanzas, con un desplegable por cliente
    que muestra su planilla tal cual (mismas columnas y filas) y se descarga en Excel o PDF: esa cuenta o todas. Solo lectura. */
 function cardCtaCte29(){
@@ -3702,7 +3769,8 @@ function pintarFinanzas(body, D, recargar){
   if (D.act && typeof estadoDatos==="function") body.append(estadoDatos(D.act));   // 3.9zz8 · qué fuentes están al día
 
   // 3.9zz27 · Pedido de María (01/12): una sola tarjeta clara (entró, salió, le queda, en qué se fue, ventas por canal, grandes cuentas). Lo demás, en las pestañas.
-  { const cr = cardResumen27(D, R); if (cr) body.append(cr); }
+  // 3.9zz30 · Pedido de María (28/12): al frente, solo números claros: ventas por punto de venta (Contabilium), lo que salió por rubro (Templete) y las cuentas corrientes
+  { const cv = cardVentas30(R); if (cv) body.append(cv); const cp = cardPagos30(R); if (cp) body.append(cp); }
   body.append(cardCtaCte29());   // si el servidor no lo permite (no es María ni dueño), la tarjeta se quita sola   // 3.9zz29 · cuentas corrientes de cada cliente, a la vista
 
   // ===== 2 · Pestañas =====
@@ -3710,7 +3778,6 @@ function pintarFinanzas(body, D, recargar){
     D.maria && R.cierre && R.cierre.checklists ? ["cierre","✅ Mi cierre", ()=>tabCierre(R)] : null,   // 3.9zm · primero: la guía de trabajo
     D.maria && R.liquidez ? ["liq","💧 Liquidez y pagos", ()=>tabLiquidez39(R)] : null,
     D.maria && (R.gcSS27 || R.cobranzas || R.anticipos || R.cuentasCorrientes) ? ["gc","🤝 Grandes cuentas", ()=>tabGrandes(R)] : null,
-    ["plata","💵 La plata", ()=>tabPlata(R, U, S)],
     ["ventas","🛍️ Ventas y productos", ()=>tabVentas(R, PR, K)],
     // 3.9zm · «Cobranzas a validar» pasó adentro de Mi cierre, ordenada por pasos
     D.maria ? ["control","🔎 Control", ()=>tabControl(D, R, K, recargar)] : null].filter(Boolean);   // 3.9zz12 · el control del Templete es solo de María
@@ -3756,29 +3823,7 @@ function tabVentas(R, PR, K){
     card.append(el("div",{class:"row descargas37"}, el("span",{class:"hint",text:"📋 Listado para liquidar: todo lo que no es SS27 y tiene stock (Palermo y Lima, precio, valor del stock y lo vendido en la semana)."}), bx, bpc));
     out.push(card);
   }
-  // Facturado por canal (Contabilium); lo cobrado del Templete queda plegado
-  if (R.sectores && (R.sectores.filas.length || R.sectores.facturado)){ const SX = R.sectores, M = SX.meses, FX = SX.facturado;
-    const cabe = t => el("tr",{}, el("th",{text:t}), ...M.map((m,i)=>el("th",{class:"n",text:i===2?mesTxt(m)+" *":mesTxt(m)})), el("th",{class:"n",text:"Año"}));
-    const fila = (t, vals, anio, cls) => el("tr",cls?{class:cls}:{}, el("th",{scope:"row",text:t}), ...vals.map(v=>el("td",{class:"n",text:v?moneyK(v):"–"})), el("td",{class:"n",text:anio!=null?moneyK(anio):""}));
-    const card = el("div",{class:"card"}, el("h2",{text:"🏬 Ventas por canal"}));
-    if (FX){
-      const tf = FX.filas.map(f=>fila(f.canal, f.valores, f.anio));
-      tf.push(fila("Total", FX.totalConIva, FX.filas.reduce((a,f)=>a+f.anio,0), "tot38"));
-      card.append(el("p",{class:"hint",text:"Facturado en Contabilium, con IVA y restadas las notas de crédito (igual al informe de Contabilium). * mes en curso."}),
-        el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},cabe("Canal")), el("tbody",{},tf))));
-    }
-    if (SX.filas.length){
-      const tc = SX.filas.map(f=>fila(f.sector, f.valores, f.anio));
-      if (SX.cajaPalermo.some(Boolean)) tc.splice(1,0, el("tr",{class:"caja38"}, el("th",{scope:"row",text:"↳ Palermo según caja"}), ...SX.cajaPalermo.map((v,i)=>el("td",{class:"n",text:v?moneyK(v):"–"})), el("td",{})));
-      tc.push(fila("Total (con facturado sin cargar y ajuste de grandes cuentas)", M.map((m,i)=>SX.filas.reduce((a,f)=>a+f.valores[i],0)), SX.filas.reduce((a,f)=>a+f.anio,0), "tot38"));
-      card.append(el("details",{class:"mas39"}, el("summary",{text:"Ver lo que entró por sector (Templete + facturado sin cargar − ajuste de grandes cuentas)"}),
-        el("p",{class:"hint",text:"La plata que entró según el Templete. No se suma a lo facturado: es la misma venta vista del lado del cobro."}),
-        el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},cabe("Sector")), el("tbody",{},tc)))));
-    }
-    const pal = SX.filas.find(f=>f.sector==="Palermo"), dif = pal ? SX.cajaPalermo[1]-pal.valores[1] : 0;
-    if (pal && SX.cajaPalermo[1] && Math.abs(dif) > Math.max(50000, SX.cajaPalermo[1]*0.03)) card.append(el("p",{class:"notice warn",text:`Palermo en ${mesLargo(M[1])}: ${moneyK(SX.cajaPalermo[1])} según la caja y ${moneyK(pal.valores[1])} en el Templete (${dif>0?"faltan":"sobran"} ${moneyK(Math.abs(dif))}).`}));
-    out.push(card);
-  } else if (R.canales.length) out.push(el("div",{class:"card"}, el("h3",{text:"🛍️ ¿Por dónde se vende? ("+R.anio+")"}), barrasH(R.canales.slice(0,6), "#4F46E5")));
+  // 3.9zz30 · Las ventas por canal pasaron al frente de Finanzas (tarjeta «Ventas por mes y punto de venta»).
   if (R.topClientes.length) out.push(el("div",{class:"card"}, el("h3",{text:"⭐ Los que más compraron en "+R.anio}), el("ol",{class:"top5"}, R.topClientes.slice(0,5).map(c=>el("li",{}, el("b",{text:c.nombre}), " · "+moneyK(c.monto))))));
   return out;
 }
@@ -5064,7 +5109,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz29";
+const APP_V = "3.9zz30";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
