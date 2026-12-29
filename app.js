@@ -2350,15 +2350,15 @@ function cardAccionesComerciales(C){
 
 /* 3.7 · Contexto que puede impactar a Hey Blackk: dólar (compra/venta) y titulares del día con su impacto (fuentes públicas, sin C5N). */
 function cardContexto(X){
-  if (!X || (!X.dolar && !(X.noticias||[]).length)) return null;
+  if (!X || !X.dolar) return null;   // 3.9zz33 · Pedido de María (28/12): sin noticias, solo el dólar
   const D = X.dolar, $ = n => "$ "+Math.round(n).toLocaleString("es-AR");
   const dol = (k, t) => D && D[k] ? el("div",{class:"hk"}, el("span",{class:"k",text:t}), el("b",{text:`${$(D[k].compra)} / ${$(D[k].venta)}`}), el("span",{class:"hint",text:"compra / venta"})) : null;
-  return el("section",{class:"card ctx37"}, el("h3",{text:"🌎 Contexto que puede impactar a Hey Blackk"}),
+  return el("section",{class:"card ctx37"}, el("h3",{text:"💵 Dólar hoy"}),
     D ? el("div",{class:"hkpis"}, dol("oficial","Dólar oficial"), dol("blue","Dólar blue"), dol("mayorista","Mayorista")) : null,
-    (X.noticias||[]).length ? el("ul",{class:"ctx-lista"}, X.noticias.map(n=>el("li",{},
+    false ? el("ul",{class:"ctx-lista"}, X.noticias.map(n=>el("li",{},
       el("span",{class:"pill",text:n.titulo}), " ", n.link ? el("a",{href:n.link,target:"_blank",rel:"noopener noreferrer",text:n.titular}) : el("span",{text:n.titular}),
       el("span",{class:"hint",text:` · ${n.fuente||""} · ${fechaHora(n.fecha)}`}), el("div",{class:"hint",text:"Para Hey Blackk: "+n.impacto+"."})))) : null,
-    el("p",{class:"hint",text:`Fuentes: ${X.fuentes} · actualizado ${fechaHora(X.ts)}. Se lee también en «Escuchar resumen».`}));
+    el("p",{class:"hint",text:`Actualizado ${fechaHora(X.ts)}`}));
 }
 /* ===================== 3.9 · KPIs comerciales por canal, grandes cuentas y experiencia en Google =====================
    Regla: lo que no tiene datos no se muestra. Las listas largas van en Excel/PDF; en pantalla, el resumen. */
@@ -4275,9 +4275,9 @@ function tabLiquidez39(R){
   // 4 · Pagos adelantados
   out.push(el("div",{class:"card"}, el("h3",{text:"⏱️ Pagos hechos antes de lo habitual"}),
     L.adelantados.length ? el("div",{},
-      el("p",{class:"lead",text:`${L.adelantados.length} ${L.adelantados.length===1?"pago se hizo":"pagos se hicieron"} 5 días o más antes del día en que se pagan siempre.${L.adelantadosCosto?` Esperando, la plata habría rendido unos ${moneyK(L.adelantadosCosto)} en un FCI.`:""}`}),
+      el("p",{class:"lead",text:`${L.adelantados.length} ${L.adelantados.length===1?"pago se hizo":"pagos se hicieron"} 5 días o más antes del día en que se pagan siempre.`}),
       el("ul",{class:"adel39"}, L.adelantados.map(a=>el("li",{}, el("b",{text:a.nombre}), ` · ${moneyK(a.monto)} · pagado el ${fmtF(a.fecha)} (suele pagarse el día ${a.habitual}: ${a.diasAntes} días antes)`,
-        a.costo ? el("span",{class:"pill warn",text:`−${moneyK(a.costo)} de rendimiento`}) : null, el("small",{class:"hint",text:` · fila ${a.fila}`}))))) :
+        el("small",{class:"hint",text:` · fila ${a.fila}`}))))) :
       el("p",{class:"hint",text:"✅ Ningún pago fijo se adelantó en los últimos dos meses."}),
     el("p",{class:"hint",text:"Se compara con el día en que se pagó el mismo concepto y proveedor en los meses anteriores (fecha de pago del Templete). Los sueldos a mes vencido no cuentan."})));
   // 5 · Proveedores
@@ -4288,7 +4288,7 @@ function tabLiquidez39(R){
     el("p",{class:"hint",text:"El % compara con los 3 meses anteriores. Si sube mucho, conviene pedir plazo o precio, o repartir el pago en cuotas."})));
   // 6 · Poner a rendir
   const RD = L.rendir, T = L.tasas || {};
-  if (RD || T.fci || (T.plazoFijo||[]).length){
+  if (false && (RD || T.fci || (T.plazoFijo||[]).length)){   // 3.9zz33 · Pedido de María (28/12): se quitó «Poner a rendir la plata»
     const opc = [].concat(T.fci?[{nombre:"FCI money market (rescate en el día)", tna:T.fci.tna, color:CZM39.fci}]:[], (T.plazoFijo||[]).map(p=>({nombre:`Plazo fijo 30 días · ${p.banco}`, tna:p.tna, color:CZM39.pf})));
     const mx = Math.max(1, ...opc.map(o=>o.tna));
     out.push(el("div",{class:"card"}, el("h3",{text:"📈 Poner a rendir la plata que no se usa"}),
@@ -5109,7 +5109,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz32";
+const APP_V = "3.9zz33";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
