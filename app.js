@@ -459,7 +459,7 @@ const MODULOS = [
   {id:"clientes",  t:"Clientes y pedidos", d:"Qué pidió cada cliente y qué falta entregar.", c:"#B45309", perm:"clientes", g:"admin"},
   {id:"canjes",    t:"Canjes", d:"Lo que se llevaron las influencers y lo que devolvieron.", c:"#BE185D", perm:"canjes", g:"ventas"},
   {id:"ventasstock",t:"Ventas sin stock · prueba", d:"Solicitudes sin stock y su regularización.", c:"#0F172A", perm:"ventasstock", g:"admin"},
-  {id:"produccion",t:"Producción", d:"Lo que entró, talleres y lo que falta fabricar.", c:"#4F46E5", perm:"produccion", g:"admin"},
+  // 3.9zz32 · Pedido de María (28/12): se quitó el módulo Producción de la app
   {id:"otros",     t:"Otros", d:"Instalar la app y cambiar tu PIN.", c:"#CA8A04", perm:null, g:"control"},
   {id:"config",    t:"Configuración", d:"Ubicación, objetivos y alertas.", c:"#111113", perm:"config", g:"control"}
 ];
@@ -889,7 +889,7 @@ function editarSucHoras(x, recargar){
     catch(e){ unspin(ok); toast(msgErr(e)); } };
 }
 /* 3.9t · Sectores de cada persona (los mismos del módulo «Jefes»). Es información de a qué sectores pertenece: no cambia permisos. */
-const SECTORES39 = {finanzas:"Administración y Finanzas", clientes:"Clientes y pedidos", produccion:"Producción", ingresos:"Fichaje y horas / RRHH", vacaciones:"Vacaciones", rrhh:"Novedades RR. HH.", kpi:"KPIs comerciales", cierre:"Cierre diario", auditar:"Auditar", auditoria:"Registro de auditorías", acciones:"Acciones correctivas", historial:"Historial", personal:"Personal", config:"Configuración", otros:"Otros"};
+const SECTORES39 = {finanzas:"Administración y Finanzas", clientes:"Clientes y pedidos", ingresos:"Fichaje y horas / RRHH", vacaciones:"Vacaciones", rrhh:"Novedades RR. HH.", kpi:"KPIs comerciales", cierre:"Cierre diario", auditar:"Auditar", auditoria:"Registro de auditorías", acciones:"Acciones correctivas", historial:"Historial", personal:"Personal", config:"Configuración", otros:"Otros"};
 function editarSectores(x, recargar){
   const checks = Object.keys(SECTORES39).filter(k=>k!=="vacaciones" || /^maria$/i.test(String(x.legajo||""))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:(x.sectores||[]).includes(k)||null}); return el("label",{class:"chk"},c," "+SECTORES39[k]); });
   const ok = el("button",{class:"btn primary",type:"button",text:"Guardar"});
@@ -900,7 +900,7 @@ function editarSectores(x, recargar){
     catch(e){ unspin(ok); toast(msgErr(e)); } };
 }
 function editarPermisos(x, recargar){
-  const NOM = {finanzas:"Administración y Finanzas",clientes:"Clientes y pedidos",canjes:"Canjes (influencers)",ventasstock:"Ventas sin stock · prueba (Depósito)",produccion:"Producción",ingresos:"Fichaje y horas (jefes)",auditar:"Auditar",auditoria:"Registro de auditorías",acciones:"Acciones correctivas",kpi:"KPIs",historial:"Historial",cierre:"Cierre diario",rrhh:"Novedades RR. HH.",vacaciones:"Vacaciones (resolver solicitudes)",otros:"Otros",personal:"Personal (altas y bajas)",config:"Configuración"};
+  const NOM = {finanzas:"Administración y Finanzas",clientes:"Clientes y pedidos",canjes:"Canjes (influencers)",ventasstock:"Ventas sin stock · prueba (Depósito)",ingresos:"Fichaje y horas (jefes)",auditar:"Auditar",auditoria:"Registro de auditorías",acciones:"Acciones correctivas",kpi:"KPIs",historial:"Historial",cierre:"Cierre diario",rrhh:"Novedades RR. HH.",vacaciones:"Vacaciones (resolver solicitudes)",otros:"Otros",personal:"Personal (altas y bajas)",config:"Configuración"};
   const rol = el("select",{}, ...["empleado","responsable","admin"].map(r=>el("option",{value:r,text:{empleado:"Empleado",responsable:"Jefe / Responsable",admin:"Administración"}[r],selected:x.rol===r})));
   const checks = Object.keys(NOM).filter(k=>k!=="vacaciones" || /^maria$/i.test(String(x.legajo||""))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:x.permisos.includes(k)}); return el("label",{class:"chk"},c," "+NOM[k]); });
   const pers = el("input",{type:"checkbox",checked:x.permisosPersonalizados});
@@ -3370,7 +3370,7 @@ function cardsControlResumen(K){
     el("div",{class:"hkpis"}, hk("Despachado",u36(C.despachado),(C.avance||0)+" %"), C.separado?hk("Separado",u36(C.separado)):null, C.pendiente?hk("Pendiente",u36(C.pendiente),"","neg"):null,
       C.pagado!=null?hk("Pagó",moneyK(C.pagado)):null, C.faltaPagar?hk("Falta pagar",moneyK(C.faltaPagar),"","neg"):null),
     (C.alertas||[]).length ? el("ul",{class:"lista-avisos"}, C.alertas.slice(0,3).map(a=>el("li",{text:(a.nivel==="rojo"?"🔴 ":"🟡 ")+a.texto}))) : null));
-  if (P && (P.planificado || P.stockFisico)) out.push(el("div",{class:"card"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:"🧵 Producción"}), el("span",{class:"spacer"}), el("button",{class:"btn sm",type:"button",text:"Ver sección",onclick:()=>ir("produccion")})),
+  if (false && P && (P.planificado || P.stockFisico)) out.push(el("div",{class:"card"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:"🧵 Producción"}), el("span",{class:"spacer"}), el("button",{class:"btn sm",type:"button",text:"Ver sección",onclick:()=>ir("produccion")})),
     el("div",{class:"hkpis"}, P.stockLibre!=null?hk("Stock real Lima",u36(P.stockLibre),"libre"):null, P.faltaProducir?hk("Falta producir",u36(P.faltaProducir),"","neg"):null,
       P.taller?hk("Taller: llegó",u36(P.taller.llegado)):null, P.taller&&P.taller.enProduccion?hk("En producción",u36(P.taller.enProduccion)):null, P.taller&&P.taller.porLlegar?hk("Por llegar",u36(P.taller.porLlegar)):null),
     (P.alertas||[]).length ? el("ul",{class:"lista-avisos"}, P.alertas.slice(0,3).map(a=>el("li",{text:(a.nivel==="rojo"?"🔴 ":"🟡 ")+a.texto}))) : null));
@@ -5109,7 +5109,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz30";
+const APP_V = "3.9zz32";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
