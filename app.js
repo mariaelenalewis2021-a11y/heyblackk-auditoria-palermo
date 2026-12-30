@@ -427,6 +427,7 @@ const ICONOS = {
   otros: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   config: '<path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17" r="2"/>',
   camara: '<path d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4z"/><circle cx="12" cy="13" r="3"/>',
+  chevron: '<path d="M9 6l6 6-6 6"/>',
   flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   acceso: '<rect x="3" y="7.5" width="18" height="12.5" rx="2.5"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/><path d="M3 12.5h18"/><path d="M10.5 12.5v2.5h3v-2.5"/>',
   salir: '<path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10"/><path d="M15 8l4 4-4 4M19 12H9"/>',
@@ -460,7 +461,7 @@ const MODULOS = [
   {id:"canjes",    t:"Canjes", d:"Lo que se llevaron las influencers y lo que devolvieron.", c:"#BE185D", perm:"canjes", g:"ventas"},
   {id:"ventasstock",t:"Ventas sin stock · prueba", d:"Solicitudes sin stock y su regularización.", c:"#0F172A", perm:"ventasstock", g:"admin"},
   // 3.9zz37 · Pedido de María (30/12): Producción vuelve como bloque nuevo: la mercadería que entró por taller y por mes (el módulo viejo no)
-  {id:"produccion",t:"Producción", d:"La mercadería que entró de cada taller, mes por mes.", c:"#4F46E5", perm:"produccion", g:"admin"},
+  {id:"produccion",t:"Producción", d:"La mercadería que entró de cada taller, mes por mes.", c:"#4F46E5", perm:"produccion", g:"produccion"},
   {id:"otros",     t:"Otros", d:"Instalar la app y cambiar tu PIN.", c:"#CA8A04", perm:null, g:"control"},
   {id:"config",    t:"Configuración", d:"Ubicación, objetivos y alertas.", c:"#111113", perm:"config", g:"control"}
 ];
@@ -571,6 +572,40 @@ function tiraHoy(R){
   if (acc.length) box.append(el("div",{class:"resolver37"}, el("span",{class:"k",text:"Para resolver"}), ...acc));
   return box;
 }
+/* ===================== 3.9zz39 · Panel general por áreas (pedido de María, 30/12) =====================
+   Los jefes ven solo las áreas; al tocar una se despliegan sus bloques. Se abre de a una y se recuerda mientras dure la sesión. */
+const AREA39_KEY = "hb_area39";
+function panelAreas39(areas, visibles, R){
+  const caja = el("div",{class:"areas39"}), abiertas = [];
+  const cerrar = () => abiertas.forEach(f=>f(false));
+  const fila = (id, t, e, sub, cuerpo, directo) => {
+    const cab = el("button",{class:"area39-b",type:"button"}, el("span",{class:"area39-e","aria-hidden":"true",text:e}),
+      el("span",{class:"area39-tx"}, el("b",{text:t}), sub?el("span",{text:sub}):null), el("span",{class:"area39-n",hidden:true}), el("span",{class:"area39-f"}, icono(directo?"flecha":"chevron",18)));
+    const sec = el("section",{class:"area39","data-area":id,"aria-label":t}, el("h2",{class:"area39-h"}, cab));
+    if (directo){ cab.onclick = directo; return sec; }
+    const det = el("div",{class:"area39-c",id:"area39-"+id,hidden:true}, cuerpo); sec.append(det);
+    const poner = si => { det.hidden = !si; sec.classList.toggle("on", si); cab.setAttribute("aria-expanded", String(si)); };
+    cab.setAttribute("aria-controls", "area39-"+id); poner(false); abiertas.push(poner);
+    cab.onclick = () => { const si = det.hidden; cerrar(); poner(si); ssSet(AREA39_KEY, si?id:""); if (si) sec.scrollIntoView({block:"nearest",behavior:"smooth"}); };
+    if (ssGet(AREA39_KEY)===id) poner(true);
+    return sec;
+  };
+  areas.forEach(([g,t,e])=>{ const L = visibles.filter(m=>(m.g||"control")===g); if (!L.length) return;
+    if (L.length===1){ const m = L[0], sec = fila(g, t, e, m.t===t ? m.d : m.t, null, ()=>m.go?m.go():ir(m.id)); sec.dataset.mod = m.id; return caja.append(sec); }
+    const grid = el("div",{class:"mods"}); L.forEach((m,i)=>grid.append(tarjetaMod(m, i, R, false)));
+    caja.append(fila(g, t, e, L.map(m=>m.t===t?null:m.t.replace(" · prueba","")).filter(Boolean).join(" · "), grid)); });
+  const hoy = el("div",{class:"stack"}, tiraHoy(R));
+  if (tiene("cierre") || tiene("kpi")) hoy.append(el("div",{class:"banner-slot"}, bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})));
+  if (S.perms.length) caja.append(fila("hoy", "Hoy en una mirada", "☀️", "Clima, equipo, último cierre y feriados", hoy));
+  avisosAreas39(caja, R);
+  return caja;
+}
+/* Numerito de avisos de cada área: cuántos bloques tienen algo para atender, así no se pierde nada con el área cerrada. */
+function avisosAreas39(caja, R){
+  caja.querySelectorAll(".area39").forEach(sec=>{ const n = sec.querySelector(".area39-n"), id = sec.dataset.area;
+    const c = id==="hoy" ? (R && R.feriados && (R.feriados.pendientes||[]).length || 0) : sec.dataset.mod ? ((chipDe(sec.dataset.mod, R)||{}).alerta?1:0) : sec.querySelectorAll(".mod .chip.alerta").length;
+    n.hidden = !c; n.textContent = c||""; n.setAttribute("aria-label", plural(c, "1 aviso", "% avisos")); });
+}
 function renderHome(){
   const main=$("main"); main.textContent="";
   document.body.classList.add("is-home");
@@ -581,14 +616,16 @@ function renderHome(){
   { const fb = bannerFiesta28(nombre); if (fb) home.append(fb); }   // 3.9zz28 · saludo en fechas especiales
   if (staff) home.append(filaSesion());
   if (staff) home.append(el("div",{class:"cumple-slot"}, slotCumple(R)));   // 3.9zj
-  if (staff && S.perms.length) home.append(tiraHoy(R));
+  const jefe39 = staff && !empMods(S.user);   // 3.9zz39 · jefes y administración: panel por áreas desplegables
+  if (staff && S.perms.length && !jefe39) home.append(tiraHoy(R));
   /* 3.3: banner de feriados (próximos 30 días en días de apertura + pendientes de confirmar) arriba del tablero, solo para quien ve cierre/KPIs. */
-  if (staff && (tiene("cierre") || tiene("kpi"))) home.append(el("div",{class:"banner-slot"}, bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})));
+  if (jefe39) home.append(el("div",{class:"fichaje39"}));
+  if (staff && !jefe39 && (tiene("cierre") || tiene("kpi"))) home.append(el("div",{class:"banner-slot"}, bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})));
   home.append(el("button",{class:"cta",type:"button",style:"--i:1",onclick:()=>{ location.hash="#/empleados/fichar"; }},
     el("span",{class:"ic"}, icono("camara",26)),
     el("span",{class:"tx"}, el("b",{text:"Fichar entrada o salida"}), el("span",{text:"Con tu usuario y PIN. Ubicación activada, sacate la foto y listo."})),
     el("span",{class:"fl"}, icono("flecha",20))));
-  if (vacOK()) home.append(el("button",{class:"cta sec",type:"button",style:"--i:2",onclick:()=>{ location.hash="#/empleados/vacaciones"; }},
+  if (vacOK() && !jefe39) home.append(el("button",{class:"cta sec",type:"button",style:"--i:2",onclick:()=>{ location.hash="#/empleados/vacaciones"; }},
     el("span",{class:"ic"}, icono("vacaciones",26)),
     el("span",{class:"tx"}, el("b",{text:"Mis vacaciones"}), el("span",{text:"Pedí tus vacaciones y mirá el estado de tus solicitudes."})),
     el("span",{class:"fl"}, icono("flecha",20))));
@@ -596,9 +633,10 @@ function renderHome(){
   const visibles = resto.filter(m=>(m.id!=="vacaciones" || vacOK()) && (!m.perm || (staff && puedeVer(m))));   // 3.9zz4
   if (staff && tiene("personal")) visibles.splice(0, 0, PERSONAL);
   // 3.9zz28 · Inicio por áreas (más fácil de encontrar cada cosa): Ventas · Administración · Equipo · Control
-  const AREAS = [["ventas","Ventas","🛍️"],["admin","Administración","💼"],["equipo","Equipo","👥"],["control","Control y ajustes","🛡️"]];
+  const AREAS = [["ventas","Ventas","🛍️"],["admin","Administración","💼"],["produccion","Producción","🧵"],["equipo","Equipo","👥"],["control","Control y ajustes","🛡️"]];
   let ix = 2;
-  AREAS.forEach(([g,t,e])=>{ const L = visibles.filter(m=>(m.g||"control")===g); if (!L.length) return;
+  if (jefe39) home.append(panelAreas39(AREAS, visibles, R));
+  else AREAS.forEach(([g,t,e])=>{ const L = visibles.filter(m=>(m.g||"control")===g); if (!L.length) return;
     const grid = el("div",{class:"mods"}); L.forEach(m=>grid.append(tarjetaMod(m, ix++, R, false)));
     home.append(el("section",{class:"area28","aria-label":t}, el("h2",{class:"area28-t"}, el("span",{"aria-hidden":"true",text:e}), " "+t), grid)); });
   /* Acceso de jefes y administración (3.2): tarjeta secundaria de ancho completo; pide usuario y PIN una sola vez y abre el panel. */
@@ -701,9 +739,11 @@ function aplicarResumen(R){
   const hoy = document.querySelector(".home .hoy"); if (hoy) hoy.replaceWith(tiraHoy(R));
   const cs = document.querySelector(".home .cumple-slot"); if (cs){ const fo = cs.querySelector("form textarea"); if (!fo){ cs.textContent=""; const b = slotCumple(R); if (b) cs.append(b); } }
   const bs = document.querySelector(".home .badge-slot"); if (bs){ bs.textContent=""; const b=badgePendientes(R); if (b) bs.append(b); }
-  const slot = document.querySelector(".home .banner-slot"); if (slot){ slot.textContent=""; slot.append(bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})); if (R && R.miFichaje) slot.prepend(el("div",{class:"notice warn",style:"font-weight:600"}, "⏰ "+R.miFichaje.texto+" ", el("button",{class:"btn sm",type:"button",text:R.miFichaje.tipo==="abierta"?"Cargar":"Fichar ahora",onclick:()=>{ location.hash="#/empleados/fichar"; }}))); }
+  const slot = document.querySelector(".home .banner-slot"); if (slot){ slot.textContent=""; { const f39 = document.querySelector(".home .fichaje39"); if (f39) f39.textContent=""; } slot.append(bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})); if (R && R.miFichaje) (document.querySelector(".home .fichaje39")||slot).prepend(el("div",{class:"notice warn",style:"font-weight:600"}, "⏰ "+R.miFichaje.texto+" ", el("button",{class:"btn sm",type:"button",text:R.miFichaje.tipo==="abierta"?"Cargar":"Fichar ahora",onclick:()=>{ location.hash="#/empleados/fichar"; }}))); }
   if (R && R.vacaciones && R.vacaciones.pendientes && !aplicarResumen._avisado){ aplicarResumen._avisado=true; if (tiene("vacaciones")) toast(`📬 ${plural(R.vacaciones.pendientes, "1 solicitud de vacaciones pendiente", "% solicitudes de vacaciones pendientes")}`); }
+  { const f = document.querySelector(".home .fichaje39"); if (f && !slot && R && R.miFichaje) f.textContent = R.miFichaje.texto; }
   document.querySelectorAll(".home .mod:not(.lk)").forEach(b=>{ const viejo=b.querySelector(".chip"); const nuevo=chipEl(b.dataset.id, R, false); if (viejo) nuevo ? viejo.replaceWith(nuevo) : viejo.remove(); else if (nuevo) b.append(nuevo); });
+  { const c = document.querySelector(".home .areas39"); if (c) avisosAreas39(c, R); }
 }
 /* Resumen del día: se muestra el último conocido al instante y se actualiza en segundo plano (como mucho cada minuto). */
 async function cargarResumen(){
@@ -5189,7 +5229,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz38";
+const APP_V = "3.9zz39";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
