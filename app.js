@@ -116,9 +116,14 @@ function resAud(prom, p=S.params){ if (prom==null) return null; return prom>=p.p
 function resChk(tot, p=S.params){ return tot===0?"Excelente":tot<=p.maxInf?"Advertencia":"Reclamo"; }
 const cls = r => r==="Excelente"?"ok":r==="Advertencia"?"warn":r==="Reclamo"?"bad":"";
 const scChip = v => el("span",{class:"sc",style:v?`background:var(--s${v}bg);color:var(--s${v})`:null,text:v??"–"});
-const tiene = p => S.perms.includes(p);
+const tiene = p => (p!=="vacaciones" || VAC_ON) && S.perms.includes(p);
 /** 3.9zz4 · Vacaciones (sección, avisos, saldos y todo lo relacionado): solo María. */
-const vacOK = () => !!(S.user && /^maria$/i.test(String(S.user.legajo||"")));
+/** 3.9zz40 · Vacaciones apagado para todos (pedido de María, 30/12). Para volver a usarlo: VAC_ON = true. Los pedidos ya cargados quedan guardados. */
+const VAC_ON = false;
+const esMaria40 = () => !!(S.user && /^maria$/i.test(String(S.user.legajo||"")));
+const vacOK = () => VAC_ON && esMaria40();
+/** El resumen del día llega con los pedidos de vacaciones: con el módulo apagado se sacan, también del contador de pendientes. */
+function sinVac40(R){ if (!VAC_ON && R && R.vacaciones){ R.pendientesTotal = Math.max(0, (R.pendientesTotal||0) - (R.vacaciones.pendientes||0)); delete R.vacaciones; } return R; }
 function spinBtn(b, txt){ b.disabled=true; b.dataset.t=b.textContent; b.textContent=""; b.append(el("span",{class:"spin"})," "+(txt||"Procesando…")); }
 function unspin(b){ b.disabled=false; if (b.dataset.t) b.textContent=b.dataset.t; }
 
@@ -467,7 +472,7 @@ const MODULOS = [
 ];
 const PERSONAL = {id:"personal", t:"Personal", d:"Altas, bajas, PIN y permisos.", c:"#2563EB", perm:"personal", g:"equipo", go:()=>{ location.hash="#/empleados/personal"; }};
 const modDe = id => MODULOS.find(m=>m.id===id);
-const puedeVer = m => m.id==="ventasstock" ? (vacOK() || tiene("ventasstock")) : (!m.perm || m.perm.split("|").some(tiene));
+const puedeVer = m => m.id==="ventasstock" ? (esMaria40() || tiene("ventasstock")) : (!m.perm || m.perm.split("|").some(tiene));
 
 const saludoHora = () => { const h=new Date().getHours(); return h<12 ? "Buen día" : h<19 ? "Buenas tardes" : "Buenas noches"; };
 const fechaLarga = () => { const s=new Date().toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}); return s.charAt(0).toUpperCase()+s.slice(1); };
@@ -747,10 +752,10 @@ function aplicarResumen(R){
 }
 /* Resumen del día: se muestra el último conocido al instante y se actualiza en segundo plano (como mucho cada minuto). */
 async function cargarResumen(){
-  if (S.resumen===undefined){ const c = lsParse(ssGet(RESUMEN_KEY)); if (c && c.uid===S.user.id){ S.resumen=c.r; aplicarResumen(c.r); } }
+  if (S.resumen===undefined){ const c = lsParse(ssGet(RESUMEN_KEY)); if (c && c.uid===S.user.id){ S.resumen=sinVac40(c.r); aplicarResumen(S.resumen); } }
   if (S.resumenTs && Date.now()-S.resumenTs < 60000) return;
   S.resumenTs = Date.now();
-  try{ const r = await apiS("resumenHoy"); S.resumen = r; ssSet(RESUMEN_KEY, JSON.stringify({uid:S.user.id, r})); aplicarResumen(r); }
+  try{ const r = sinVac40(await apiS("resumenHoy")); S.resumen = r; ssSet(RESUMEN_KEY, JSON.stringify({uid:S.user.id, r})); aplicarResumen(r); }
   catch(e){ if (S.resumen===undefined){ S.resumen=null; aplicarResumen(null); } }
 }
 /* ===================== Empleados: fichada y administración de personal ===================== */
@@ -932,7 +937,7 @@ function editarSucHoras(x, recargar){
 /* 3.9t · Sectores de cada persona (los mismos del módulo «Jefes»). Es información de a qué sectores pertenece: no cambia permisos. */
 const SECTORES39 = {finanzas:"Administración y Finanzas", clientes:"Clientes y pedidos", produccion:"Producción", ingresos:"Fichaje y horas / RRHH", vacaciones:"Vacaciones", rrhh:"Novedades RR. HH.", kpi:"KPIs comerciales", cierre:"Cierre diario", auditar:"Auditar", auditoria:"Registro de auditorías", acciones:"Acciones correctivas", historial:"Historial", personal:"Personal", config:"Configuración", otros:"Otros"};
 function editarSectores(x, recargar){
-  const checks = Object.keys(SECTORES39).filter(k=>k!=="vacaciones" || /^maria$/i.test(String(x.legajo||""))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:(x.sectores||[]).includes(k)||null}); return el("label",{class:"chk"},c," "+SECTORES39[k]); });
+  const checks = Object.keys(SECTORES39).filter(k=>k!=="vacaciones" || (VAC_ON && /^maria$/i.test(String(x.legajo||"")))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:(x.sectores||[]).includes(k)||null}); return el("label",{class:"chk"},c," "+SECTORES39[k]); });
   const ok = el("button",{class:"btn primary",type:"button",text:"Guardar"});
   const m = modal(el("div",{class:"grid"}, el("h2",{text:"Sectores · "+x.nombre}), el("p",{class:"lead",text:"Marcá uno o varios sectores. Podés cambiarlos o quitarlos cuando quieras; queda registrado en el Historial. No cambia sus permisos de acceso."}),
     el("div",{class:"chkgrid"},checks), el("div",{class:"row"}, ok, el("button",{class:"btn",type:"button",text:"Cancelar",onclick:()=>m.cerrar()}))));
@@ -943,7 +948,7 @@ function editarSectores(x, recargar){
 function editarPermisos(x, recargar){
   const NOM = {finanzas:"Administración y Finanzas",clientes:"Clientes y pedidos",canjes:"Canjes (influencers)",ventasstock:"Ventas sin stock · prueba (Depósito)",produccion:"Producción",ingresos:"Fichaje y horas (jefes)",auditar:"Auditar",auditoria:"Registro de auditorías",acciones:"Acciones correctivas",kpi:"KPIs",historial:"Historial",cierre:"Cierre diario",rrhh:"Novedades RR. HH.",vacaciones:"Vacaciones (resolver solicitudes)",otros:"Otros",personal:"Personal (altas y bajas)",config:"Configuración"};
   const rol = el("select",{}, ...["empleado","responsable","admin"].map(r=>el("option",{value:r,text:{empleado:"Empleado",responsable:"Jefe / Responsable",admin:"Administración"}[r],selected:x.rol===r})));
-  const checks = Object.keys(NOM).filter(k=>k!=="vacaciones" || /^maria$/i.test(String(x.legajo||""))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:x.permisos.includes(k)}); return el("label",{class:"chk"},c," "+NOM[k]); });
+  const checks = Object.keys(NOM).filter(k=>k!=="vacaciones" || (VAC_ON && /^maria$/i.test(String(x.legajo||"")))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:x.permisos.includes(k)}); return el("label",{class:"chk"},c," "+NOM[k]); });
   const pers = el("input",{type:"checkbox",checked:x.permisosPersonalizados});
   const ok = el("button",{class:"btn primary",type:"button",text:"Guardar"});
   const m = modal(el("div",{class:"grid"}, el("h2",{text:"Rol y permisos · "+x.nombre}), el("label",{class:"f"},"Rol",rol),
@@ -958,7 +963,7 @@ function editarPermisos(x, recargar){
 /* ===================== 3.4 · Fichaje del empleado: entrada y salida (varios pares por día), validación de ubicación en el servidor,
    fichaje manual cuando la ubicación no valida, entrada abierta de otro día, "Mis registros" y "Mis horas". =====================
    La ubicación se pide UNA vez, en el momento de tocar el botón; no hay seguimiento. La distancia y la hora las calcula el servidor. */
-const estadoDiaTxt = {trabajado:"Trabajado", incompleto:"Incompleto", en_curso:"En curso", vacaciones:"Vacaciones", libre:"No se espera", feriado:"Feriado", sin_fichaje:"Sin fichaje", previo:"Antes de usar la app (completo)"};
+const estadoDiaTxt = {trabajado:"Trabajado", incompleto:"Incompleto", en_curso:"En curso", vacaciones:VAC_ON?"Vacaciones":"No se espera", libre:"No se espera", feriado:"Feriado", sin_fichaje:"Sin fichaje", previo:"Antes de usar la app (completo)"};
 const estadoDiaCls = {trabajado:"ok", incompleto:"warn", en_curso:"", vacaciones:"ok", libre:"", feriado:"fer-l", sin_fichaje:"bad", previo:"ok"};
 const hm = m => m==null ? "–" : Math.floor(Math.abs(m)/60)+":"+String(Math.abs(m)%60).padStart(2,"0");
 const difTxt = m => m==null ? "–" : (m<0?"−":"+")+hm(m);
@@ -1011,7 +1016,7 @@ async function jornada(body, j){
       botonProbar(body));
     if (incompleta) card.append(el("button",{class:"btn",type:"button",text:"✋ Solicitar fichaje manual",onclick:()=>formManual(body, j.siguiente, {motivo:"sucursal_incompleta", sucursal:j.sucursal.nombre, faltan:j.sucursal.incompleta}, null)}));
   }
-  if (j.vacacionesNovedades && j.vac) card.append(el("div",{class:"notice ok"}, `📬 ${j.vacacionesNovedades===1?"Tenés 1 solicitud de vacaciones resuelta":"Tenés "+j.vacacionesNovedades+" solicitudes de vacaciones resueltas"}. `, el("button",{class:"btn sm",type:"button",text:"Ver",onclick:()=>{ clearTimeout(F.t); location.hash="#/empleados/vacaciones"; }})));
+  if (VAC_ON && j.vacacionesNovedades && j.vac) card.append(el("div",{class:"notice ok"}, `📬 ${j.vacacionesNovedades===1?"Tenés 1 solicitud de vacaciones resuelta":"Tenés "+j.vacacionesNovedades+" solicitudes de vacaciones resueltas"}. `, el("button",{class:"btn sm",type:"button",text:"Ver",onclick:()=>{ clearTimeout(F.t); location.hash="#/empleados/vacaciones"; }})));
   if (j.habilitado && !j.abiertaAnterior) estadoPermisoGeo().then(p=>{ if (!card.isConnected) return;
     const amb = entornoGeo();
     if (p==="denied" || amb.webview || amb.iframe) bloqueAyudaGeo({error: amb.webview?"no_soportado":"sin_permiso", amb}, true, g=>{ if (g.error) return toast("La ubicación sigue sin responder: probá de nuevo."); toast("✅ Ubicación habilitada. Ya podés fichar."); jornada(body, F.j); }).then(b=>{ if (card.isConnected) card.insertBefore(b, card.querySelector(".fbtns")); });
@@ -1021,7 +1026,7 @@ async function jornada(body, j){
   card.append(el("div",{class:"row"},
     el("button",{class:"btn",type:"button",text:"⏱️ Mis horas",onclick:()=>misHoras(body)}),
     el("button",{class:"btn olvido28",type:"button",text:"🕒 Me olvidé de fichar",onclick:()=>misRegistros(body)}),
-    j.vac ? el("button",{class:"btn",type:"button",text:"🏖️ Mis vacaciones",onclick:()=>{ clearTimeout(F.t); location.hash="#/empleados/vacaciones"; }}) : null,
+    VAC_ON && j.vac ? el("button",{class:"btn",type:"button",text:"🏖️ Mis vacaciones",onclick:()=>{ clearTimeout(F.t); location.hash="#/empleados/vacaciones"; }}) : null,
     el("span",{class:"spacer"}), F.compartido ? el("button",{class:"btn",type:"button",text:"Terminar y cerrar sesión",onclick:()=>{ finFichada(); salir("Sesión cerrada"); }}) : null,
     el("button",{class:"btn",type:"button",text:F.compartido?"Ir al inicio":"Terminar",onclick:()=>cerrarFichada(body)})));
   body.append(card);
@@ -1426,7 +1431,7 @@ function vFichadas(main){
     body.append(el("div",{class:"card"}, el("h2",{text:"Solicitudes (correcciones y fichajes manuales)"}), el("div",{class:"tablewrap"}, el("table",{}, el("thead",{},el("tr",{}, ...["Fecha","Empleado","Tipo","Cambio","Motivo","Estado",""].map(x=>el("th",{text:x})))), tc))));
     if (D.pendientes.length){ const tp=el("tbody"); D.pendientes.forEach(p=>tp.append(el("tr",{}, el("td",{class:"mono"}, fmtF(p.fecha), p.feriado?el("span",{class:"pill",text:"🎉 "+p.feriado}):null), el("td",{text:p.nombre}),
         el("td",{}, el("button",{class:"btn sm",type:"button",text:"Derivar a RR. HH.",onclick:()=>derivar({uid:p.uid,fecha:p.fecha}, p.nombre)})))));
-      body.append(el("div",{class:"card"}, el("h2",{text:"Días de apertura sin entrada (para revisar)"}), el("p",{class:"lead",text:"Puede haber motivos válidos (franco, licencia, olvido). Si corresponde, derivalo a RR. HH. Los días cerrados (feriado confirmado o excepción) y las vacaciones aprobadas no aparecen acá."}), el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Fecha","Empleado",""].map(x=>el("th",{text:x})))), tp)))); }
+      body.append(el("div",{class:"card"}, el("h2",{text:"Días de apertura sin entrada (para revisar)"}), el("p",{class:"lead",text:"Puede haber motivos válidos (franco, licencia, olvido). Si corresponde, derivalo a RR. HH. Los días cerrados (feriado confirmado o excepción) no aparecen acá."}), el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Fecha","Empleado",""].map(x=>el("th",{text:x})))), tp)))); }
     if ((D.deVacaciones||[]).length && vacOK()){ const tv=el("tbody"); D.deVacaciones.forEach(p=>tv.append(el("tr",{}, el("td",{class:"mono",text:fmtF(p.fecha)}), el("td",{text:p.nombre}), el("td",{},el("span",{class:"pill ok",text:"🏖️ De vacaciones"})))));
       body.append(el("div",{class:"card"}, el("h2",{text:"De vacaciones (aprobadas)"}), el("div",{class:"tablewrap"}, el("table",{class:"compact"}, el("thead",{},el("tr",{}, ...["Fecha","Empleado","Estado"].map(x=>el("th",{text:x})))), tv)))); }
   };
@@ -1517,7 +1522,7 @@ function vIngresos(main){
   tabs(main, T, "hoy", (id, body)=>
     ({hoy:vHoyFich, pendientes:vPendientesFich, horas:vHorasJefes, rrhh:vPanoramaRRHH, fichadas:vFichadas, sucursales:vSucursales, borrar:vBorradoFich})[id](body));
 }
-const EST_HOY = {adentro:["Adentro","ok"], salio:["Salió",""], falta:["Sin fichaje","bad"], vacaciones:["De vacaciones","ok"], feriado:["Feriado","fer-l"], no_abre:["No abre hoy",""], no_le_toca:["Hoy no le toca",""], manual_pendiente:["Manual pendiente","warn"], revisar:["Revisar secuencia","warn"]};
+const EST_HOY = {adentro:["Adentro","ok"], salio:["Salió",""], falta:["Sin fichaje","bad"], vacaciones:VAC_ON?["De vacaciones","ok"]:["Hoy no le toca",""], feriado:["Feriado","fer-l"], no_abre:["No abre hoy",""], no_le_toca:["Hoy no le toca",""], manual_pendiente:["Manual pendiente","warn"], revisar:["Revisar secuencia","warn"]};
 async function vHoyFich(body){
   body.append(el("div",{class:"card empty"}, el("span",{class:"spin"})," Cargando el día…"));
   let P; try{ P = await apiS("panelFichajesHoy"); }catch(e){ body.textContent=""; return body.append(el("div",{class:"card notice bad",text:msgErr(e)})); }
@@ -3454,7 +3459,7 @@ function pintarProduccion(body, D, recargar){
   }
   const rojas = (R.alertas||[]).filter(a=>a.nivel==="rojo").slice(0,2);
   if (rojas.length) body.append(el("div",{class:"card"}, el("ul",{class:"alertas-rrhh"}, rojas.map(a=>el("li",{class:"al-rojo"}, el("span",{class:"sem",text:"🔴"}), el("div",{text:a.texto}))))));
-  if (R.trello || vacOK()) body.append(cardTrello(R, recargar));   // 3.9zz14
+  if (R.trello || esMaria40()) body.append(cardTrello(R, recargar));   // 3.9zz14
   const tabs = [];
   if (R.distribucion) tabs.push(["dist","📦 Distribución SS27", ()=>tabDistribucion(R.distribucion)]);
   if (D.concil && (D.concil.filas||[]).length) tabs.push(["verif","✅ Verificación con Stock", ()=>tabVerifIS(D.concil)]);
@@ -5229,7 +5234,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz39";
+const APP_V = "3.9zz40";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
