@@ -280,6 +280,7 @@ function pintarVista(id){
   if (id==="home") return renderHome();
   document.body.classList.remove("is-home");
   if (id==="acceso") return vAcceso($("main"));
+  if (id==="vacaciones" && !VAC_ON) return ir("home");   // 3.9zz41
   const m = modDe(id); if (!m) return ir("home");
   const main=$("main"); main.textContent="";
   main.append(el("div",{class:"modhead",style:`--mc:${m.c}`}, el("span",{class:"mod-ico"}, icono(m.id,24)), el("div",{}, el("h1",{text:m.t}), el("p",{class:"lead",text:m.d}))));
@@ -650,6 +651,7 @@ function renderHome(){
     el("span",{class:"tx"}, el("b",{text:"Jefes y Administración"}), el("span",{text:"Panel de gestión y control"})),
     el("span",{class:"fl"}, icono("flecha",20))));
   main.append(home);
+  if (staff && S.resumen) aplicarResumen(S.resumen);   // 3.9zz41 · al volver al inicio no se pierde el recordatorio de fichaje
   if (staff) cargarResumen();   // 3.9zj: también sin módulos, para los cumpleaños
 }
 
@@ -744,9 +746,11 @@ function aplicarResumen(R){
   const hoy = document.querySelector(".home .hoy"); if (hoy) hoy.replaceWith(tiraHoy(R));
   const cs = document.querySelector(".home .cumple-slot"); if (cs){ const fo = cs.querySelector("form textarea"); if (!fo){ cs.textContent=""; const b = slotCumple(R); if (b) cs.append(b); } }
   const bs = document.querySelector(".home .badge-slot"); if (bs){ bs.textContent=""; const b=badgePendientes(R); if (b) bs.append(b); }
-  const slot = document.querySelector(".home .banner-slot"); if (slot){ slot.textContent=""; { const f39 = document.querySelector(".home .fichaje39"); if (f39) f39.textContent=""; } slot.append(bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})); if (R && R.miFichaje) (document.querySelector(".home .fichaje39")||slot).prepend(el("div",{class:"notice warn",style:"font-weight:600"}, "⏰ "+R.miFichaje.texto+" ", el("button",{class:"btn sm",type:"button",text:R.miFichaje.tipo==="abierta"?"Cargar":"Fichar ahora",onclick:()=>{ location.hash="#/empleados/fichar"; }}))); }
+  const f39 = document.querySelector(".home .fichaje39"), slot = document.querySelector(".home .banner-slot");
+  if (f39) f39.textContent="";
+  if (slot){ slot.textContent=""; slot.append(bannerFeriados(R && R.feriados, {confirmar: tiene("cierre")})); }
+  if (R && R.miFichaje && (f39||slot)) (f39||slot).prepend(el("div",{class:"notice warn",style:"font-weight:600"}, "⏰ "+R.miFichaje.texto+" ", el("button",{class:"btn sm",type:"button",text:R.miFichaje.tipo==="abierta"?"Cargar":"Fichar ahora",onclick:()=>{ location.hash="#/empleados/fichar"; }})));   // 3.9zz41 · mismo aviso para todos
   if (R && R.vacaciones && R.vacaciones.pendientes && !aplicarResumen._avisado){ aplicarResumen._avisado=true; if (tiene("vacaciones")) toast(`📬 ${plural(R.vacaciones.pendientes, "1 solicitud de vacaciones pendiente", "% solicitudes de vacaciones pendientes")}`); }
-  { const f = document.querySelector(".home .fichaje39"); if (f && !slot && R && R.miFichaje) f.textContent = R.miFichaje.texto; }
   document.querySelectorAll(".home .mod:not(.lk)").forEach(b=>{ const viejo=b.querySelector(".chip"); const nuevo=chipEl(b.dataset.id, R, false); if (viejo) nuevo ? viejo.replaceWith(nuevo) : viejo.remove(); else if (nuevo) b.append(nuevo); });
   { const c = document.querySelector(".home .areas39"); if (c) avisosAreas39(c, R); }
 }
@@ -5234,7 +5238,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz40";
+const APP_V = "3.9zz41";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
