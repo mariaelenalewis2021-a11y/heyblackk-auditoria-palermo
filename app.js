@@ -3652,6 +3652,84 @@ function cardResumen27(D, R){
   const def = opciones.find(x=>x.enCurso && dia>10) || opciones.find(x=>!x.enCurso) || opciones[0];
   ver(def); return card;
 }
+/* 3.9zz35 · Pedido de María (30/12): Administración y Finanzas como DASHBOARD.
+   Regla: lo que ENTRÓ = Contabilium (ventas de locales y web) + grandes cuentas (lo que pagaron); lo que SALIÓ = Templete. */
+const COL35 = {"Palermo":"#DB2777","Lima":"#16A34A","Web":"#2563EB","Janette":"#0891B2","Grandes cuentas":"#7C3AED"};
+const SECT_COL35 = ["#DC2626","#EA580C","#D97706","#CA8A04","#9333EA","#0EA5E9","#64748B"];
+function svg35(tag, attrs, ...kids){ const n = document.createElementNS("http://www.w3.org/2000/svg", tag); Object.entries(attrs||{}).forEach(([k,v])=>n.setAttribute(k,v)); kids.flat().forEach(k=>{ if (k!=null) n.append(k); }); return n; }
+const mM35 = n => (n==null||isNaN(n)) ? "–" : "$ "+(Math.abs(n)/1e6).toFixed(1).replace(".",",")+" M";
+function dona35(partes, centro, sub){
+  const tot = partes.reduce((a,x)=>a+Math.max(0,x.monto),0) || 1, r = 52, c = 2*Math.PI*r; let acc = 0;
+  const s = svg35("svg",{viewBox:"0 0 140 140",class:"dona35",role:"img","aria-label":centro},
+    svg35("circle",{cx:70,cy:70,r,fill:"none",stroke:"var(--line)","stroke-width":18}),
+    ...partes.filter(x=>x.monto>0).map(x=>{ const l = c*x.monto/tot, a = svg35("circle",{cx:70,cy:70,r,fill:"none",stroke:x.color,"stroke-width":18,"stroke-dasharray":`${l.toFixed(2)} ${(c-l).toFixed(2)}`,"stroke-dashoffset":(-acc).toFixed(2),transform:"rotate(-90 70 70)"}); acc += l; return a; }),
+    svg35("text",{x:70,y:68,"text-anchor":"middle","font-size":15,"font-weight":700,fill:"currentColor"}, centro),
+    svg35("text",{x:70,y:86,"text-anchor":"middle","font-size":10,fill:"var(--muted)"}, sub||""));
+  return s;
+}
+function leyenda35(partes, total){
+  return el("div",{class:"ley35"}, partes.filter(x=>x.monto>0).map(x=>el("div",{class:"ley35-f"},
+    el("i",{style:`background:${x.color}`}), el("span",{text:x.nombre}), el("b",{text:mM35(x.monto)}), el("span",{class:"hint",text:total?Math.round(x.monto/total*100)+" %":""}))));
+}
+function tendencia35(M, sel, onPick){
+  const W = (window.innerWidth||800) < 600 ? 360 : 640, H = (window.innerWidth||800) < 600 ? 190 : 210, pl = 8, pr = 8, pt = 16, pb = 34, n = M.length, mx = Math.max(1, ...M.map(m=>Math.max(m.ent, m.sal))) * 1.1;
+  const bw = (W-pl-pr)/n, y = v => pt + (H-pt-pb)*(1 - v/mx), s = svg35("svg",{viewBox:`0 0 ${W} ${H}`,class:"tend35",role:"img","aria-label":"Entró y salió por mes"});
+  [0.25,0.5,0.75,1].forEach(f=>s.append(svg35("line",{x1:pl,x2:W-pr,y1:y(mx*f/1.1),y2:y(mx*f/1.1),stroke:"var(--line)","stroke-width":1})));
+  M.forEach((m,i)=>{ const x0 = pl + i*bw, w = Math.min(28, bw*0.3), g = svg35("g",{class:"tend35-m"+(m.mes===sel?" on":""),tabindex:0,role:"button","aria-label":mesLargo(m.mes)});
+    g.append(svg35("rect",{x:x0+2,y:pt-8,width:bw-4,height:H-pt-pb+8+26,rx:8,class:"tend35-bg"}),
+      svg35("rect",{x:x0+bw/2-w-2,y:y(m.ent),width:w,height:Math.max(1,y(0)-y(m.ent)),rx:3,fill:"#16A34A"}),
+      svg35("rect",{x:x0+bw/2+2,y:y(m.sal),width:w,height:Math.max(1,y(0)-y(m.sal)),rx:3,fill:"#DC2626"}),
+      svg35("text",{x:x0+bw/2,y:H-16,"text-anchor":"middle","font-size":12,"font-weight":m.mes===sel?700:400,fill:"currentColor"}, capi(mesTxt(m.mes).split(" ")[0])),
+      svg35("text",{x:x0+bw/2,y:H-3,"text-anchor":"middle","font-size":10.5,fill:m.ent-m.sal>=0?"#15803D":"#C81E1E"}, (m.ent-m.sal>=0?"+":"−")+mM35(m.ent-m.sal).replace("$ ","")));
+    g.onclick = ()=>onPick(m.mes); g.onkeydown = e=>{ if (e.key==="Enter"||e.key===" "){ e.preventDefault(); onPick(m.mes); } };
+    s.append(g); });
+  return s;
+}
+function dashboard35(R, D){
+  const mh = hoyAR39().slice(0,7), V = R.ventasMes30 || [], P = R.pagosMes30, GC = (R.ajustesGC && R.ajustesGC.detalle) || [];
+  const M = (R.meses||[]).filter(m=>m.mes<=mh && (m.ingresos||m.egresos)).slice(-6).map(m=>({ mes:m.mes, ent:m.ingresos||0, sal:m.egresos||0, ret:m.retiros||0, ctb:m.ctbFalta||0, raw:m }));
+  if (!M.length) return null;
+  const card = el("div",{class:"card db35"}), caja = el("div",{class:"stack"});
+  let sel = (M.find(m=>m.mes===mh) || M[M.length-1]).mes;
+  const pintar = () => {
+    caja.textContent = "";
+    const X = M.find(m=>m.mes===sel), i = M.indexOf(X), A = i>0 ? M[i-1] : null, enC = sel===mh;
+    const res = X.ent - X.sal, mg = X.ent ? Math.round(res/X.ent*100) : 0;
+    const varTxt = (a,b,gasto) => { if (!b) return ""; const p = Math.round((a-b)/b*100); return `${p>=0?"▲":"▼"} ${Math.abs(p)} % vs ${mesTxt(A.mes).split(" ")[0]}`; };
+    const tile = (k, v, s, cls, extra) => el("div",{class:"kpi35 "+(cls||"")}, el("span",{class:"k",text:k}), el("b",{class:"num",text:v}), s?el("span",{class:"s",text:s}):null, extra||null);
+    caja.append(el("div",{class:"kpis35"},
+      tile("Entró", mM35(X.ent), varTxt(X.ent, A&&A.ent), "in"),
+      tile("Salió", mM35(X.sal), varTxt(X.sal, A&&A.sal, true), "out"),
+      tile(res>=0 ? (enC?"Queda por ahora":"Quedó") : "Faltó", mM35(Math.abs(res)), `margen ${mg} %`, res>=0?"pos":"neg"),
+      tile("Retiros de socios", mM35(X.ret), "incluidos en salió", "ret")));
+    if (enC) caja.append(el("p",{class:"hint db35-nota",text:`Mes en curso. Lo que salió sale del Templete: ${R.simple&&R.simple.ultimaCarga?`está cargado hasta el ${fmtF(R.simple.ultimaCarga)}`:"todavía se está cargando"}.`}));
+    // Entró: locales (Contabilium) + grandes cuentas (lo que pagaron)
+    const vm = V.find(v=>v.mes===sel), loc = ["Palermo","Lima","Web","Janette"].map(c=>({nombre:c, monto:vm&&vm.canal?vm.canal[c]||0:0, color:COL35[c]}));
+    const gcs = GC.filter(g=>g.mes===sel && g.pagado>0), gcTot = gcs.reduce((a,g)=>a+g.pagado,0);
+    const partesE = loc.concat([{nombre:"Grandes cuentas", monto:gcTot, color:COL35["Grandes cuentas"]}]), totE = partesE.reduce((a,x)=>a+x.monto,0);
+    const pE = el("div",{class:"pan35"}, el("h3",{text:"💵 De dónde entró"}), el("p",{class:"hint",text:"Locales y web: facturado en Contabilium (con IVA) · Grandes cuentas: lo que pagaron"}),
+      el("div",{class:"pan35-c"}, dona35(partesE, mM35(X.ent), "entró"), leyenda35(partesE, totE)),
+      gcs.length ? el("div",{class:"gc35"}, gcs.sort((a,b)=>b.pagado-a.pagado).map(g=>el("span",{class:"chip35",text:`${g.granCuenta} ${mM35(g.pagado)}`}))) : null,
+      D && D.maria && X.ctb > 1 ? el("p",{class:"hint",text:`Incluye ${mM35(X.ctb)} facturados en Contabilium que todavía no están en el Templete.`}) : null);
+    // Salió: por rubro (Templete)
+    let pS = null;
+    if (P && P.meses){ const j = P.meses.indexOf(sel);
+      if (j>=0){ const L = P.filas.filter(f=>!f.retiro).map(f=>({nombre:(ICO_SECT[f.sector]||"•")+" "+f.sector, monto:f.valores[j]||0})).filter(x=>x.monto>0).sort((a,b)=>b.monto-a.monto);
+        const top = L.slice(0,6), resto = L.slice(6); if (resto.length) top.push({nombre:"• Otros ("+resto.length+")", monto:resto.reduce((a,x)=>a+x.monto,0)});
+        top.forEach((x,k)=>x.color = SECT_COL35[k%SECT_COL35.length]); const tS = top.reduce((a,x)=>a+x.monto,0), mx = Math.max(1,...top.map(x=>x.monto));
+        pS = el("div",{class:"pan35"}, el("h3",{text:"💸 En qué salió"}), el("p",{class:"hint",text:"Templete · por rubro"}),
+          el("div",{class:"bars35"}, top.map(x=>el("div",{class:"bar35"}, el("span",{class:"n",text:x.nombre}),
+            el("span",{class:"b"}, el("i",{style:`width:${Math.max(2,x.monto/mx*100).toFixed(1)}%;background:${x.color}`})),
+            el("b",{class:"num",text:mM35(x.monto)}), el("span",{class:"hint p",text:tS?Math.round(x.monto/tS*100)+" %":""}))))); } }
+    caja.append(el("div",{class:"grid35"}, pE, pS));
+    caja.append(el("div",{class:"pan35"}, el("div",{class:"row"}, el("h3",{style:"margin:0",text:"📅 Últimos meses"}), el("span",{class:"spacer"}),
+        el("span",{class:"ley35-in"}, el("i",{style:"background:#16A34A"}), " Entró ", el("i",{style:"background:#DC2626"}), " Salió")),
+      tendencia35(M, sel, m=>{ sel = m; pintar(); }), el("p",{class:"hint",text:"Tocá un mes para ver su tablero."})));
+  };
+  card.append(el("div",{class:"row"}, el("h2",{style:"margin:0",text:"📊 Tablero de Finanzas"}), el("span",{class:"spacer"}),
+    el("span",{class:"hint",text:"Entró: Contabilium + grandes cuentas · Salió: Templete"})), caja);
+  pintar(); return card;
+}
 /* 3.9zz30 · Pedido de María (28/12): números claros y sin vueltas.
    · Ventas de cada mes por punto de venta (web incluida), tal cual Contabilium, sin esperar a que se cargue el Templete.
    · Lo que salió cada mes por rubro (Templete), con el detalle por cuenta al tocar el rubro. */
@@ -3770,7 +3848,10 @@ function pintarFinanzas(body, D, recargar){
 
   // 3.9zz27 · Pedido de María (01/12): una sola tarjeta clara (entró, salió, le queda, en qué se fue, ventas por canal, grandes cuentas). Lo demás, en las pestañas.
   // 3.9zz30 · Pedido de María (28/12): al frente, solo números claros: ventas por punto de venta (Contabilium), lo que salió por rubro (Templete) y las cuentas corrientes
-  { const cv = cardVentas30(R); if (cv) body.append(cv); const cp = cardPagos30(R); if (cp) body.append(cp); }
+  // 3.9zz35 · Pedido de María (30/12): todo como dashboard. Las tablas quedan abajo, plegadas, para el detalle.
+  { const db = dashboard35(R, D); if (db) body.append(db);
+    const cv = cardVentas30(R), cp = cardPagos30(R);
+    if (cv || cp) body.append(el("details",{class:"card det35"}, el("summary",{text:"📋 Ver las tablas de detalle (ventas por punto de venta y gastos por rubro)"}), cv, cp)); }
   body.append(cardCtaCte29());   // si el servidor no lo permite (no es María ni dueño), la tarjeta se quita sola   // 3.9zz29 · cuentas corrientes de cada cliente, a la vista
 
   // ===== 2 · Pestañas =====
@@ -5109,7 +5190,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz34";
+const APP_V = "3.9zz35";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
