@@ -3226,17 +3226,21 @@ async function vIngresosTaller(main){
   body.textContent=""; pintarIngresosTaller(body, D);
 }
 function pintarIngresosTaller(body, D){
-  const T = D.items.map(x=>({fecha:x[0], mes:x[0].slice(0,7), hora:x[1], taller:x[2], sku:x[3], producto:x[4], modelo:modelo37(x[4]), u:x[5], dep:x[6], obs:x[7], costo:x[8]}));
+  // Regla de María (30/12): si la carga no nombra un taller ni la compañía de tejidos, es un alta de producto, no mercadería que entró: no se cuenta.
+  const TODO = D.items.map(x=>({fecha:x[0], mes:x[0].slice(0,7), hora:x[1], taller:x[2], sku:x[3], producto:x[4], modelo:modelo37(x[4]), u:x[5], dep:x[6], obs:x[7], costo:x[8], ss:/SS27$/i.test(String(x[3]||"").trim())}));   // 3.9zz38 · nueva temporada = código que termina en SS27
+  const esAlta = x => x.taller===SIN_TALL && !/TALL+ER|TEJIDO/i.test(x.obs||""), T = TODO.filter(x=>!esAlta(x)), ALTAS = TODO.filter(esAlta)
   if (!T.length) return body.append(el("div",{class:"card empty",text:"Todavía no hay entradas de mercadería cargadas."}));
   const meses = [...new Set(T.map(x=>x.mes))].sort(), anios = [...new Set(meses.map(m=>m.slice(0,4)))].sort().reverse(), mesU = meses[meses.length-1];
   const sum = L => L.reduce((a,x)=>a+x.u,0), agr = (L,k) => { const o = {}; L.forEach(x=>{ const z = o[x[k]] = o[x[k]] || {k:x[k], u:0, n:0, val:0, sin:0, ult:"", mod:new Set()}; z.u += x.u; z.n++; if (x.costo) z.val += x.u*x.costo; else z.sin += x.u; if (x.fecha>z.ult) z.ult = x.fecha; z.mod.add(x.modelo); }); return Object.values(o).sort((a,b)=>b.u-a.u); };
   const col = {}; agr(T,"taller").filter(x=>x.k!==SIN_TALL).forEach((x,i)=>col[x.k]=COL_TALL[i%COL_TALL.length]); col[SIN_TALL] = "#94A3B8";
-  let per = mesU, tal = "";
+  let per = mesU, tal = "", tem = "";
+  const enTem = x => !tem || (tem==="ss27")===x.ss, NOM_TEM = {ss27:"Nueva temporada SS27", resto:"Resto de los códigos"};
+  const selS = el("select",{"aria-label":"Temporada"}, el("option",{value:"",text:"Todas"}), el("option",{value:"ss27",text:NOM_TEM.ss27}), el("option",{value:"resto",text:NOM_TEM.resto}));
   const selP = el("select",{"aria-label":"Período"}, el("option",{value:"todo",text:"Todo lo que entró"}), ...anios.map(a=>el("option",{value:a,text:"Año "+a})), ...meses.slice().reverse().map(m=>el("option",{value:m,text:capi(mesLargo(m))})));
   const selT = el("select",{"aria-label":"Taller"}, el("option",{value:"",text:"Todos los talleres"}), ...agr(T,"taller").map(x=>el("option",{value:x.k,text:x.k})));
   selP.value = per; const caja = el("div",{class:"stack"});
   const nomPer = () => per==="todo" ? `${mesLargo(meses[0])} a ${mesLargo(mesU)}` : per.length===4 ? "año "+per : mesLargo(per);
-  const enPer = m => per==="todo" || m.startsWith(per), filtro = () => T.filter(x=>enPer(x.mes) && (!tal || x.taller===tal));
+  const enPer = m => per==="todo" || m.startsWith(per), filtro = () => T.filter(x=>enPer(x.mes) && enTem(x) && (!tal || x.taller===tal));
   const archivo = () => { const L = filtro(), ms = [...new Set(L.map(x=>x.mes))].sort(), f = d=>d.split("-").reverse().join("/"), con = D.costos;
     const pT = agr(L,"taller"), pM = agr(L,"modelo"), hojas = [];
     hojas.push({nombre:"Por taller", columnas:["Taller","Unidades","% del total","Productos","Última entrega"].concat(con?["Valor a costo"]:[]), dinero:con?[5]:[], totales:con?[1,5]:[1], filas:pT.map(x=>[x.k, x.u, Math.round(x.u/(sum(L)||1)*1000)/10, x.mod.size, f(x.ult)].concat(con?[Math.round(x.val)]:[]))});
@@ -3244,12 +3248,13 @@ function pintarIngresosTaller(body, D){
       const porA = ms.length>14 ? [...new Set(ms.map(m=>m.slice(0,4)))] : [""];
       porA.forEach(a=>{ const mm = ms.filter(m=>m.startsWith(a)); hojas.push({nombre:"Taller por mes"+(a?" "+a:""), columnas:["Taller"].concat(mm.map(m=>capi(mesTxt(m))),["Unidades"]), totales:mm.map((m,i)=>i+1).concat([mm.length+1]), filas:pT.map(x=>[x.k].concat(mm.map(m=>mt[x.k+"|"+m]||0),[mm.reduce((s,m)=>s+(mt[x.k+"|"+m]||0),0)])).filter(r=>r[r.length-1])}); }); }
     hojas.push({nombre:"Por producto", columnas:["Producto y color","Unidades","Talleres"].concat(con?["Valor a costo"]:[]), dinero:con?[3]:[], totales:con?[1,3]:[1], filas:pM.map(x=>[x.k, x.u, [...new Set(L.filter(y=>y.modelo===x.k).map(y=>y.taller))].join(", ")].concat(con?[Math.round(x.val)]:[]))});
+    const S7 = L.filter(x=>x.ss); if (!tem && S7.length) hojas.push({nombre:"Nueva temporada SS27", columnas:["Producto y color","Unidades","Talleres","Última entrega"].concat(con?["Valor a costo"]:[]), dinero:con?[4]:[], totales:con?[1,4]:[1], filas:agr(S7,"modelo").map(x=>[x.k, x.u, [...new Set(S7.filter(y=>y.modelo===x.k).map(y=>y.taller))].join(", "), f(x.ult)].concat(con?[Math.round(x.val)]:[]))});
     hojas.push({nombre:"Detalle", columnas:["Fecha","Taller","Código","Producto","Unidades","Depósito","Observación en Contabilium"], totales:[4], filas:L.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.hora.localeCompare(a.hora)).map(x=>[f(x.fecha), x.taller, x.sku, x.producto, x.u, x.dep, x.obs])});
-    return {titulo:"Ingresos de talleres · "+nomPer()+(tal?" · "+tal:""), archivo:"Ingresos-talleres-"+per+(tal?"-"+tal.normalize("NFD").replace(/[^A-Za-z]+/g,""):""), actualizado:D.leida||new Date().toISOString(), generado:new Date().toISOString(), por:D.por, aviso:null, hojas}; };
+    return {titulo:"Ingresos de talleres · "+nomPer()+(tem?" · "+NOM_TEM[tem]:"")+(tal?" · "+tal:""), archivo:"Ingresos-talleres-"+per+(tem==="ss27"?"-SS27":tem?"-resto":"")+(tal?"-"+tal.normalize("NFD").replace(/[^A-Za-z]+/g,""):""), actualizado:D.leida||new Date().toISOString(), generado:new Date().toISOString(), por:D.por, aviso:null, hojas}; };
   const bajar = fmt => { const b = el("button",{class:"btn sm",type:"button",text:"⬇️ "+(fmt==="pdf"?"PDF":"Excel")}); b.onclick = async ()=>{ spinBtn(b, fmt==="pdf"?"Armando el PDF…":"Armando el Excel…");
     try{ const X = archivo(); await (fmt==="pdf" ? exportarPDF37(X) : exportarXLSX37(X)); }catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos." : msgErr(e)); } unspin(b); }; return b; };
-  const pintar = () => { caja.textContent = ""; selP.value = per; selT.value = tal;
-    const L = filtro(), tot = sum(L), pT = agr(L,"taller"), pM = agr(L,"modelo"), conN = pT.filter(x=>x.k!==SIN_TALL), sinN = pT.find(x=>x.k===SIN_TALL), i = meses.indexOf(per), ant = i>0 ? sum(T.filter(x=>x.mes===meses[i-1] && (!tal||x.taller===tal))) : 0, nM = new Set(L.map(x=>x.mes)).size;
+  const pintar = () => { caja.textContent = ""; selP.value = per; selT.value = tal; selS.value = tem;
+    const L = filtro(), tot = sum(L), pT = agr(L,"taller"), pM = agr(L,"modelo"), conN = pT.filter(x=>x.k!==SIN_TALL), sinN = pT.find(x=>x.k===SIN_TALL), i = meses.indexOf(per), ant = i>0 ? sum(T.filter(x=>x.mes===meses[i-1] && enTem(x) && (!tal||x.taller===tal))) : 0, nM = new Set(L.map(x=>x.mes)).size;
     const curso = per===hoyAR39().slice(0,7);
     const tile = (k,v,s,c)=>el("div",{class:"kpi35 "+(c||"")}, el("span",{class:"k",text:k}), el("b",{class:"num",text:v}), s?el("span",{class:"s",text:s}):null);
     const val = L.reduce((a,x)=>a+(x.costo?x.u*x.costo:0),0), sinC = L.reduce((a,x)=>a+(x.costo?0:x.u),0);
@@ -3263,9 +3268,21 @@ function pintarIngresosTaller(body, D){
     caja.append(el("div",{class:"grid35"},
       el("div",{class:"pan35"}, el("h3",{text:"🧵 Cuánto entró de cada taller"}), el("p",{class:"hint",text:"Unidades y parte del total"}), barras(pT, x=>col[x.k])),
       el("div",{class:"pan35"}, el("h3",{text:"👗 Lo que más entró"}), el("p",{class:"hint",text:"Por producto y color, todos los talles juntos"}), barras(pM.slice(0,12), ()=>"#4F46E5"), pM.length>12?el("p",{class:"hint",text:`y ${pM.length-12} productos más, en la descarga.`}):null)));
-    if (sinN && !tal) caja.append(el("p",{class:"notice warn",text:`${nU(sinN.u)} unidades entraron como «entrada de mercadería» sin decir de qué taller (${Math.round(sinN.u/(tot||1)*100)} % del período). Si se escribe el taller en la observación, se suman solas donde corresponde.`}));
+    if (sinN && !tal) caja.append(el("p",{class:"notice warn",text:`${nU(sinN.u)} unidades dicen que entraron de un taller, pero no cuál (${Math.round(sinN.u/(tot||1)*100)} % del período).`}));
+    { const fA = tal ? 0 : sum(ALTAS.filter(x=>enPer(x.mes) && enTem(x))); if (fA>0) caja.append(el("p",{class:"hint",text:`No se cuentan ${nU(fA)} unidades cargadas sin nombrar taller ni compañía de tejidos: se toman como altas de producto.`})); }
+    // 3.9zz38 · Nueva temporada: todo lo que entró con código terminado en SS27 (pedido de María, 30/12)
+    const S7 = L.filter(x=>x.ss);
+    if (!tem){ const u7 = sum(S7), m7 = agr(S7,"modelo"), t7 = agr(S7,"taller"), c7 = t7.filter(x=>x.k!==SIN_TALL), v7 = S7.reduce((a,x)=>a+(x.costo?x.u*x.costo:0),0), mes7 = agr(S7,"mes").sort((a,b)=>a.k.localeCompare(b.k));
+      const b7 = (X, color) => { const mx = Math.max(1,...X.map(x=>x.u)); return el("div",{class:"bars35"}, X.map(x=>el("div",{class:"bar35"}, el("span",{class:"n",text:x.k,title:x.k}), el("span",{class:"b"}, el("i",{style:`width:${Math.max(2,x.u/mx*100).toFixed(1)}%;background:${color}`})), el("b",{class:"num",text:nU(x.u)}), el("span",{class:"hint p",text:Math.round(x.u/(u7||1)*100)+" %"})))); };
+      caja.append(el("div",{class:"pan35"}, el("div",{class:"row"}, el("h3",{style:"margin:0",text:"🌸 Nueva temporada SS27"}), el("span",{class:"spacer"}), S7.length?el("button",{class:"btn sm",type:"button",text:"Ver solo SS27",onclick:()=>{ tem="ss27"; pintar(); }}):null),
+        el("p",{class:"hint",text:"Todo lo que entró en este período con código terminado en SS27."}),
+        !S7.length ? el("p",{class:"hint",text:"En este período no entró mercadería de la nueva temporada."}) : el("div",{class:"stack"},
+          el("div",{class:"kpis35"}, tile("Entraron SS27", nU(u7)+" u", `${Math.round(u7/(tot||1)*100)} % de lo que entró`, "in"), tile("Talleres", nU(c7.length), c7[0]?`el que más: ${c7[0].k}`:"", "est"),
+            tile("Productos SS27", nU(m7.length), `el que más: ${m7[0].k.toLowerCase()}`, "ret"), D.costos ? tile("Valor a costo", mM35(v7), "", "pos") : tile("Última entrega", fmtF(S7.reduce((a,x)=>x.fecha>a?x.fecha:a,"")), "", "pos")),
+          el("div",{class:"grid35"}, el("div",{}, el("p",{class:"hint",text:"Lo que más entró"}), b7(m7.slice(0,12), "#DB2777"), m7.length>12?el("p",{class:"hint",text:`y ${m7.length-12} productos más, en la descarga.`}):null),
+            el("div",{}, mes7.length>1 ? [el("p",{class:"hint",text:"Por mes"}), b7(mes7.map(x=>({k:capi(mesTxt(x.k)),u:x.u})), "#9333EA")] : [el("p",{class:"hint",text:"Por taller"}), b7(t7, "#9333EA")]))))); }
     // mes a mes, apilado por taller
-    const anioG = per==="todo" ? null : per.slice(0,4), ms = (anioG ? meses.filter(m=>m.startsWith(anioG)) : meses).slice(-12), TT = T.filter(x=>!tal || x.taller===tal), mt = {}; TT.forEach(x=>{ const z = mt[x.mes] = mt[x.mes]||{}; z[x.taller] = (z[x.taller]||0)+x.u; });
+    const anioG = per==="todo" ? null : per.slice(0,4), ms = (anioG ? meses.filter(m=>m.startsWith(anioG)) : meses).slice(-12), TT = T.filter(x=>enTem(x) && (!tal || x.taller===tal)), mt = {}; TT.forEach(x=>{ const z = mt[x.mes] = mt[x.mes]||{}; z[x.taller] = (z[x.taller]||0)+x.u; });
     const chico = (window.innerWidth||800)<600, W = chico?360:640, H = chico?200:220, bw = (W-12)/ms.length, mxM = Math.max(1,...ms.map(m=>Object.values(mt[m]||{}).reduce((a,b)=>a+Math.max(0,b),0)))*1.12, y = v=>14+(H-40)*(1-v/mxM);
     const sv = svg35("svg",{viewBox:`0 0 ${W} ${H}`,class:"tend35",role:"img","aria-label":"Unidades que entraron por mes"});
     ms.forEach((m,j)=>{ const g = svg35("g",{class:"tend35-m"+(m===per?" on":""),tabindex:0,role:"button","aria-label":mesLargo(m)}), x0 = 6+j*bw, w = Math.min(46,bw*0.62); let ac = 0;
@@ -3284,9 +3301,9 @@ function pintarIngresosTaller(body, D){
     caja.append(el("details",{class:"pan35 det35b"}, el("summary",{text:`🔎 Detalle, entrega por entrega (${det.length} renglones)`}), el("div",{class:"tablewrap"}, el("table",{class:"compact t30"}, el("thead",{}, el("tr",{}, ...["Fecha","Taller","Producto"].map(t=>el("th",{text:t})), el("th",{class:"n",text:"Unidades"}))),
       el("tbody",{}, det.slice(0,150).map(x=>el("tr",{}, el("td",{text:fmtF(x.fecha)}), el("td",{text:x.taller}), el("td",{text:x.producto}), el("td",{class:"n",text:nU(x.u)})))))), det.length>150?el("p",{class:"hint",text:"Se muestran los últimos 150. Están todos en la descarga."}):null));
   };
-  selP.onchange = ()=>{ per = selP.value; pintar(); }; selT.onchange = ()=>{ tal = selT.value; pintar(); };
+  selP.onchange = ()=>{ per = selP.value; pintar(); }; selT.onchange = ()=>{ tal = selT.value; pintar(); }; selS.onchange = ()=>{ tem = selS.value; pintar(); };
   body.append(el("div",{class:"card db35"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:"🧵 Mercadería que entró"}), el("span",{class:"spacer"}), bajar("xlsx"), bajar("pdf")),
-    el("div",{class:"row",style:"margin:8px 0"}, el("label",{class:"f"},"Período",selP), el("label",{class:"f"},"Taller",selT)),
+    el("div",{class:"row",style:"margin:8px 0"}, el("label",{class:"f"},"Período",selP), el("label",{class:"f"},"Taller",selT), el("label",{class:"f"},"Temporada",selS)),
     el("p",{class:"hint",text:`Contabilium › Entradas y salidas${D.hasta?` · leído hasta el ${fmtF(D.hasta)}`:""}. Se descarga lo que está elegido arriba.`}), caja));
   pintar();
 }
@@ -5172,7 +5189,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz37";
+const APP_V = "3.9zz38";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
