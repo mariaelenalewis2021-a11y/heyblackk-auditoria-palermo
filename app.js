@@ -40,7 +40,7 @@ const SESSION_KEY = "hb3_t", USER_KEY = "hb3_u", ACT_KEY = "hb3_a";
    y cortarla antes de tiempo haría que la persona la reenvíe por duplicado). */
 const TOPE_MS = { lectura: 40000, escritura: 150000 };
 /* Lecturas: si la red falla o el servidor no responde, se reintentan una vez solas (no duplican nada). */
-const LECTURAS = new Set(["trelloPanel","descargaTrelloIngreso","canjesPanel","descargaCanjes","descargaCanales","auditoriaSorteo10","estado","inicio","yo","miJornada","misIngresos","listarPersonal","listarIngresos","fotoIngreso","fotoCorreccion","actualizarTodoEstado","getRegistro","getFoto","hojaUrl","listarAcciones","getCierre","getKPIs","listarHistorial","verificarHistorial","listarNovedades","getConfig","getParams","getFeriados","misVacaciones","listarVacaciones","verificarUbicacion","resumenHoras","panelFichajesHoy","listarSucursales","misSolicitudes","probarUbicacion","previaBorrado","panoramaRRHH","clientesPedidos","produccionPanel","permisosJefes","descargaControl","detalleTaller","vozNeural","contratoSugerido","finanzasPanel","descargaFinanzas","descargaParaTemplete","descargaCyber","verCertificado"]);
+const LECTURAS = new Set(["trelloPanel","descargaTrelloIngreso","canjesPanel","ingresosTalleres","descargaCanjes","descargaCanales","auditoriaSorteo10","estado","inicio","yo","miJornada","misIngresos","listarPersonal","listarIngresos","fotoIngreso","fotoCorreccion","actualizarTodoEstado","getRegistro","getFoto","hojaUrl","listarAcciones","getCierre","getKPIs","listarHistorial","verificarHistorial","listarNovedades","getConfig","getParams","getFeriados","misVacaciones","listarVacaciones","verificarUbicacion","resumenHoras","panelFichajesHoy","listarSucursales","misSolicitudes","probarUbicacion","previaBorrado","panoramaRRHH","clientesPedidos","produccionPanel","permisosJefes","descargaControl","detalleTaller","vozNeural","contratoSugerido","finanzasPanel","descargaFinanzas","descargaParaTemplete","descargaCyber","verCertificado"]);
 /* Operaciones que el servidor exige confirmar con el PIN (vale 5 min): se pide antes de llamar para ahorrar un viaje. */
 const SENSIBLES = new Set(["conectarTrello","trelloAceptarLectura","trelloConfirmar","detalleControl","cobranzasValidar","cobranzaMarcar","conectarContabilium","altaEmpleado","bajaEmpleado","reactivarEmpleado","resetPin","cambiarRol","cerrarSesionesDe","resolverCorreccion","exportarIngresos","eliminarAuditoria","vaciarRegistro","setConfig","setParams","agregarExcepcion","quitarExcepcion","guardarSucursal","exportarHoras","corregirFichaje","cargarFichajeJefe","borrarFichajes","borrarFichaje","setUmbralesRRHH","setPermisoJefe","setTipoCliente","anularAutocorreccion"]);
 const ELEV_VIGENCIA_MS = 4.5*60*1000;
@@ -282,7 +282,7 @@ function pintarVista(id){
   if (id==="otros") return vOtros(main);
   if (!S.user) return loginCard(main, "Ingresá con tu usuario y PIN para abrir este módulo.");
   if (!puedeVer(m) || (id==="vacaciones" && !vacOK())) return main.append(el("div",{class:"card empty",text:"🔒 Tu usuario no tiene permiso para este módulo. Si lo necesitás, pedíselo a un administrador."}));
-  const V = {ingresos:vIngresos, auditoria:vAuditoria, kpi:vKPI, historial:vHistorial, cierre:vCierre, rrhh:vRRHH, config:vConfig, vacaciones:vVacaciones, clientes:vClientes, canjes:vCanjes, produccion:vProduccion, finanzas:vFinanzas, ventasstock:vVentasStock}[id];
+  const V = {ingresos:vIngresos, auditoria:vAuditoria, kpi:vKPI, historial:vHistorial, cierre:vCierre, rrhh:vRRHH, config:vConfig, vacaciones:vVacaciones, clientes:vClientes, canjes:vCanjes, produccion:vIngresosTaller, finanzas:vFinanzas, ventasstock:vVentasStock}[id];
   V(main);
 }
 addEventListener("hashchange", route);
@@ -459,7 +459,8 @@ const MODULOS = [
   {id:"clientes",  t:"Clientes y pedidos", d:"Qué pidió cada cliente y qué falta entregar.", c:"#B45309", perm:"clientes", g:"admin"},
   {id:"canjes",    t:"Canjes", d:"Lo que se llevaron las influencers y lo que devolvieron.", c:"#BE185D", perm:"canjes", g:"ventas"},
   {id:"ventasstock",t:"Ventas sin stock · prueba", d:"Solicitudes sin stock y su regularización.", c:"#0F172A", perm:"ventasstock", g:"admin"},
-  // 3.9zz32 · Pedido de María (28/12): se quitó el módulo Producción de la app
+  // 3.9zz37 · Pedido de María (30/12): Producción vuelve como bloque nuevo: la mercadería que entró por taller y por mes (el módulo viejo no)
+  {id:"produccion",t:"Producción", d:"La mercadería que entró de cada taller, mes por mes.", c:"#4F46E5", perm:"produccion", g:"admin"},
   {id:"otros",     t:"Otros", d:"Instalar la app y cambiar tu PIN.", c:"#CA8A04", perm:null, g:"control"},
   {id:"config",    t:"Configuración", d:"Ubicación, objetivos y alertas.", c:"#111113", perm:"config", g:"control"}
 ];
@@ -889,7 +890,7 @@ function editarSucHoras(x, recargar){
     catch(e){ unspin(ok); toast(msgErr(e)); } };
 }
 /* 3.9t · Sectores de cada persona (los mismos del módulo «Jefes»). Es información de a qué sectores pertenece: no cambia permisos. */
-const SECTORES39 = {finanzas:"Administración y Finanzas", clientes:"Clientes y pedidos", ingresos:"Fichaje y horas / RRHH", vacaciones:"Vacaciones", rrhh:"Novedades RR. HH.", kpi:"KPIs comerciales", cierre:"Cierre diario", auditar:"Auditar", auditoria:"Registro de auditorías", acciones:"Acciones correctivas", historial:"Historial", personal:"Personal", config:"Configuración", otros:"Otros"};
+const SECTORES39 = {finanzas:"Administración y Finanzas", clientes:"Clientes y pedidos", produccion:"Producción", ingresos:"Fichaje y horas / RRHH", vacaciones:"Vacaciones", rrhh:"Novedades RR. HH.", kpi:"KPIs comerciales", cierre:"Cierre diario", auditar:"Auditar", auditoria:"Registro de auditorías", acciones:"Acciones correctivas", historial:"Historial", personal:"Personal", config:"Configuración", otros:"Otros"};
 function editarSectores(x, recargar){
   const checks = Object.keys(SECTORES39).filter(k=>k!=="vacaciones" || /^maria$/i.test(String(x.legajo||""))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:(x.sectores||[]).includes(k)||null}); return el("label",{class:"chk"},c," "+SECTORES39[k]); });
   const ok = el("button",{class:"btn primary",type:"button",text:"Guardar"});
@@ -900,7 +901,7 @@ function editarSectores(x, recargar){
     catch(e){ unspin(ok); toast(msgErr(e)); } };
 }
 function editarPermisos(x, recargar){
-  const NOM = {finanzas:"Administración y Finanzas",clientes:"Clientes y pedidos",canjes:"Canjes (influencers)",ventasstock:"Ventas sin stock · prueba (Depósito)",ingresos:"Fichaje y horas (jefes)",auditar:"Auditar",auditoria:"Registro de auditorías",acciones:"Acciones correctivas",kpi:"KPIs",historial:"Historial",cierre:"Cierre diario",rrhh:"Novedades RR. HH.",vacaciones:"Vacaciones (resolver solicitudes)",otros:"Otros",personal:"Personal (altas y bajas)",config:"Configuración"};
+  const NOM = {finanzas:"Administración y Finanzas",clientes:"Clientes y pedidos",canjes:"Canjes (influencers)",ventasstock:"Ventas sin stock · prueba (Depósito)",produccion:"Producción",ingresos:"Fichaje y horas (jefes)",auditar:"Auditar",auditoria:"Registro de auditorías",acciones:"Acciones correctivas",kpi:"KPIs",historial:"Historial",cierre:"Cierre diario",rrhh:"Novedades RR. HH.",vacaciones:"Vacaciones (resolver solicitudes)",otros:"Otros",personal:"Personal (altas y bajas)",config:"Configuración"};
   const rol = el("select",{}, ...["empleado","responsable","admin"].map(r=>el("option",{value:r,text:{empleado:"Empleado",responsable:"Jefe / Responsable",admin:"Administración"}[r],selected:x.rol===r})));
   const checks = Object.keys(NOM).filter(k=>k!=="vacaciones" || /^maria$/i.test(String(x.legajo||""))).map(k=>{ const c=el("input",{type:"checkbox",value:k,checked:x.permisos.includes(k)}); return el("label",{class:"chk"},c," "+NOM[k]); });
   const pers = el("input",{type:"checkbox",checked:x.permisosPersonalizados});
@@ -3212,6 +3213,83 @@ function tabVerifIS(C){
     faltaCtb.length ? el("div",{class:"card"}, el("h3",{text:"🧾 Figura en INGRESO pero no aparece en Contabilium"}), tabla(faltaCtb, "Llegó más de lo que se vendió y queda en stock. Revisá: ingreso incompleto en Contabilium, traslados sin registrar, o la misma entrega cargada dos veces en INGRESO.")) : null,
     el("p",{class:"hint",text:`Datos: ${C.archivo} · ${C.comprobantes} comprobantes de Contabilium · calculado ${fmtF(String(C.ts).slice(0,10))}.`})];
 }
+/* ---------------- 3.9zz37 · PRODUCCIÓN: mercadería que entró por taller y por mes (pedido de María, 30/12) ---------------- */
+const COL_TALL = ["#4F46E5","#DB2777","#16A34A","#D97706","#0891B2","#9333EA","#DC2626","#2563EB","#0D9488","#CA8A04","#BE185D","#64748B"];
+const SIN_TALL = "Sin taller indicado";
+const nU = n => Math.round(n||0).toLocaleString("es-AR");
+/** Nombre del modelo sin el talle, para sumar todos los talles juntos. */
+const modelo37 = t => String(t||"").replace(/#PREORDER/ig," ").replace(/\bTALLE\s+(ÚNICO|UNICO|\w+)\b/ig," ").replace(/\s+/g," ").trim().replace(/(\s+(XXS|XS|S|M|L|XL|XXL|XXXL|U|T?[1-4]|3[4-9]|4[0-8]))(?=$|\s+(NEGRO|BLANCO|CRUDO|BORDO|BORDÓ|NUDE|VISON|MARRON|MARRÓN|BEIGE|CHOCOLATE|ROJO|AZUL|VERDE|GRIS|ROSA)\s*$)/i,"").replace(/\s+/g," ").trim().toUpperCase();
+async function vIngresosTaller(main){
+  const body = el("div",{class:"stack"}); main.append(body);
+  body.append(el("div",{class:"card empty"}, el("span",{class:"spin"})," Leyendo lo que entró de los talleres…"));
+  let D; try{ D = await apiS("ingresosTalleres"); }catch(e){ body.textContent=""; return body.append(el("div",{class:"card notice bad",text:msgErr(e)})); }
+  body.textContent=""; pintarIngresosTaller(body, D);
+}
+function pintarIngresosTaller(body, D){
+  const T = D.items.map(x=>({fecha:x[0], mes:x[0].slice(0,7), hora:x[1], taller:x[2], sku:x[3], producto:x[4], modelo:modelo37(x[4]), u:x[5], dep:x[6], obs:x[7], costo:x[8]}));
+  if (!T.length) return body.append(el("div",{class:"card empty",text:"Todavía no hay entradas de mercadería cargadas."}));
+  const meses = [...new Set(T.map(x=>x.mes))].sort(), anios = [...new Set(meses.map(m=>m.slice(0,4)))].sort().reverse(), mesU = meses[meses.length-1];
+  const sum = L => L.reduce((a,x)=>a+x.u,0), agr = (L,k) => { const o = {}; L.forEach(x=>{ const z = o[x[k]] = o[x[k]] || {k:x[k], u:0, n:0, val:0, sin:0, ult:"", mod:new Set()}; z.u += x.u; z.n++; if (x.costo) z.val += x.u*x.costo; else z.sin += x.u; if (x.fecha>z.ult) z.ult = x.fecha; z.mod.add(x.modelo); }); return Object.values(o).sort((a,b)=>b.u-a.u); };
+  const col = {}; agr(T,"taller").filter(x=>x.k!==SIN_TALL).forEach((x,i)=>col[x.k]=COL_TALL[i%COL_TALL.length]); col[SIN_TALL] = "#94A3B8";
+  let per = mesU, tal = "";
+  const selP = el("select",{"aria-label":"Período"}, el("option",{value:"todo",text:"Todo lo que entró"}), ...anios.map(a=>el("option",{value:a,text:"Año "+a})), ...meses.slice().reverse().map(m=>el("option",{value:m,text:capi(mesLargo(m))})));
+  const selT = el("select",{"aria-label":"Taller"}, el("option",{value:"",text:"Todos los talleres"}), ...agr(T,"taller").map(x=>el("option",{value:x.k,text:x.k})));
+  selP.value = per; const caja = el("div",{class:"stack"});
+  const nomPer = () => per==="todo" ? `${mesLargo(meses[0])} a ${mesLargo(mesU)}` : per.length===4 ? "año "+per : mesLargo(per);
+  const enPer = m => per==="todo" || m.startsWith(per), filtro = () => T.filter(x=>enPer(x.mes) && (!tal || x.taller===tal));
+  const archivo = () => { const L = filtro(), ms = [...new Set(L.map(x=>x.mes))].sort(), f = d=>d.split("-").reverse().join("/"), con = D.costos;
+    const pT = agr(L,"taller"), pM = agr(L,"modelo"), hojas = [];
+    hojas.push({nombre:"Por taller", columnas:["Taller","Unidades","% del total","Productos","Última entrega"].concat(con?["Valor a costo"]:[]), dinero:con?[5]:[], totales:con?[1,5]:[1], filas:pT.map(x=>[x.k, x.u, Math.round(x.u/(sum(L)||1)*1000)/10, x.mod.size, f(x.ult)].concat(con?[Math.round(x.val)]:[]))});
+    if (ms.length>1){ const mt = {}; L.forEach(x=>{ mt[x.taller+"|"+x.mes] = (mt[x.taller+"|"+x.mes]||0)+x.u; });
+      const porA = ms.length>14 ? [...new Set(ms.map(m=>m.slice(0,4)))] : [""];
+      porA.forEach(a=>{ const mm = ms.filter(m=>m.startsWith(a)); hojas.push({nombre:"Taller por mes"+(a?" "+a:""), columnas:["Taller"].concat(mm.map(m=>capi(mesTxt(m))),["Unidades"]), totales:mm.map((m,i)=>i+1).concat([mm.length+1]), filas:pT.map(x=>[x.k].concat(mm.map(m=>mt[x.k+"|"+m]||0),[mm.reduce((s,m)=>s+(mt[x.k+"|"+m]||0),0)])).filter(r=>r[r.length-1])}); }); }
+    hojas.push({nombre:"Por producto", columnas:["Producto y color","Unidades","Talleres"].concat(con?["Valor a costo"]:[]), dinero:con?[3]:[], totales:con?[1,3]:[1], filas:pM.map(x=>[x.k, x.u, [...new Set(L.filter(y=>y.modelo===x.k).map(y=>y.taller))].join(", ")].concat(con?[Math.round(x.val)]:[]))});
+    hojas.push({nombre:"Detalle", columnas:["Fecha","Taller","Código","Producto","Unidades","Depósito","Observación en Contabilium"], totales:[4], filas:L.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.hora.localeCompare(a.hora)).map(x=>[f(x.fecha), x.taller, x.sku, x.producto, x.u, x.dep, x.obs])});
+    return {titulo:"Ingresos de talleres · "+nomPer()+(tal?" · "+tal:""), archivo:"Ingresos-talleres-"+per+(tal?"-"+tal.normalize("NFD").replace(/[^A-Za-z]+/g,""):""), actualizado:D.leida||new Date().toISOString(), generado:new Date().toISOString(), por:D.por, aviso:null, hojas}; };
+  const bajar = fmt => { const b = el("button",{class:"btn sm",type:"button",text:"⬇️ "+(fmt==="pdf"?"PDF":"Excel")}); b.onclick = async ()=>{ spinBtn(b, fmt==="pdf"?"Armando el PDF…":"Armando el Excel…");
+    try{ const X = archivo(); await (fmt==="pdf" ? exportarPDF37(X) : exportarXLSX37(X)); }catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos." : msgErr(e)); } unspin(b); }; return b; };
+  const pintar = () => { caja.textContent = ""; selP.value = per; selT.value = tal;
+    const L = filtro(), tot = sum(L), pT = agr(L,"taller"), pM = agr(L,"modelo"), conN = pT.filter(x=>x.k!==SIN_TALL), sinN = pT.find(x=>x.k===SIN_TALL), i = meses.indexOf(per), ant = i>0 ? sum(T.filter(x=>x.mes===meses[i-1] && (!tal||x.taller===tal))) : 0, nM = new Set(L.map(x=>x.mes)).size;
+    const curso = per===hoyAR39().slice(0,7);
+    const tile = (k,v,s,c)=>el("div",{class:"kpi35 "+(c||"")}, el("span",{class:"k",text:k}), el("b",{class:"num",text:v}), s?el("span",{class:"s",text:s}):null);
+    const val = L.reduce((a,x)=>a+(x.costo?x.u*x.costo:0),0), sinC = L.reduce((a,x)=>a+(x.costo?0:x.u),0);
+    caja.append(el("div",{class:"kpis35"},
+      tile("Entraron", nU(tot)+" u", i>=0 ? (curso?"hasta hoy":ant?`${tot>=ant?"▲":"▼"} ${Math.abs(Math.round((tot-ant)/ant*100))} % vs ${mesTxt(meses[i-1]).split(" ")[0]}`:"") : `${nU(tot/Math.max(1,nM))} por mes en promedio`, "in"),
+      tile(tal?"Entregas":"Talleres", tal ? nU(new Set(L.map(x=>x.fecha)).size) : nU(conN.length), tal ? "días con entrega" : conN[0]?`el que más: ${conN[0].k}`:"", "est"),
+      tile("Productos distintos", nU(pM.length), pM[0]?`el que más: ${pM[0].k.toLowerCase()}`:"", "ret"),
+      D.costos ? tile("Valor a costo", mM35(val), sinC?`${nU(sinC)} u sin costo cargado`:"costo de Contabilium", "pos") : tile("Última entrega", L.length?fmtF(L.reduce((a,x)=>x.fecha>a?x.fecha:a,"")):"–", "", "pos")));
+    if (!L.length) return caja.append(el("div",{class:"card empty",text:"No entró mercadería con ese filtro."}));
+    const barras = (X, color) => { const mx = Math.max(1,...X.map(x=>x.u)); return el("div",{class:"bars35"}, X.map(x=>el("div",{class:"bar35"}, el("span",{class:"n",text:x.k,title:x.k}), el("span",{class:"b"}, el("i",{style:`width:${Math.max(2,x.u/mx*100).toFixed(1)}%;background:${color(x)}`})), el("b",{class:"num",text:nU(x.u)}), el("span",{class:"hint p",text:Math.round(x.u/(tot||1)*100)+" %"})))); };
+    caja.append(el("div",{class:"grid35"},
+      el("div",{class:"pan35"}, el("h3",{text:"🧵 Cuánto entró de cada taller"}), el("p",{class:"hint",text:"Unidades y parte del total"}), barras(pT, x=>col[x.k])),
+      el("div",{class:"pan35"}, el("h3",{text:"👗 Lo que más entró"}), el("p",{class:"hint",text:"Por producto y color, todos los talles juntos"}), barras(pM.slice(0,12), ()=>"#4F46E5"), pM.length>12?el("p",{class:"hint",text:`y ${pM.length-12} productos más, en la descarga.`}):null)));
+    if (sinN && !tal) caja.append(el("p",{class:"notice warn",text:`${nU(sinN.u)} unidades entraron como «entrada de mercadería» sin decir de qué taller (${Math.round(sinN.u/(tot||1)*100)} % del período). Si se escribe el taller en la observación, se suman solas donde corresponde.`}));
+    // mes a mes, apilado por taller
+    const anioG = per==="todo" ? null : per.slice(0,4), ms = (anioG ? meses.filter(m=>m.startsWith(anioG)) : meses).slice(-12), TT = T.filter(x=>!tal || x.taller===tal), mt = {}; TT.forEach(x=>{ const z = mt[x.mes] = mt[x.mes]||{}; z[x.taller] = (z[x.taller]||0)+x.u; });
+    const chico = (window.innerWidth||800)<600, W = chico?360:640, H = chico?200:220, bw = (W-12)/ms.length, mxM = Math.max(1,...ms.map(m=>Object.values(mt[m]||{}).reduce((a,b)=>a+Math.max(0,b),0)))*1.12, y = v=>14+(H-40)*(1-v/mxM);
+    const sv = svg35("svg",{viewBox:`0 0 ${W} ${H}`,class:"tend35",role:"img","aria-label":"Unidades que entraron por mes"});
+    ms.forEach((m,j)=>{ const g = svg35("g",{class:"tend35-m"+(m===per?" on":""),tabindex:0,role:"button","aria-label":mesLargo(m)}), x0 = 6+j*bw, w = Math.min(46,bw*0.62); let ac = 0;
+      g.append(svg35("rect",{x:x0+1,y:2,width:bw-2,height:H-4,rx:8,class:"tend35-bg"}));
+      Object.entries(mt[m]||{}).filter(z=>z[1]>0).sort((a,b)=>b[1]-a[1]).forEach(([t,v])=>{ const r = svg35("rect",{x:x0+bw/2-w/2,y:y(ac+v),width:w,height:Math.max(0.5,y(ac)-y(ac+v)),fill:col[t]}); r.append(svg35("title",{},`${t}: ${nU(v)} u`)); g.append(r); ac += v; });
+      g.append(svg35("text",{x:x0+bw/2,y:y(ac)-4,"text-anchor":"middle","font-size":chico?9:11,"font-weight":600,fill:"currentColor"}, nU(ac)), svg35("text",{x:x0+bw/2,y:H-10,"text-anchor":"middle","font-size":chico?10:12,"font-weight":m===per?700:400,fill:"currentColor"}, capi(mesTxt(m).split(" ")[0])));
+      const ir = ()=>{ per = per===m ? m.slice(0,4) : m; pintar(); }; g.onclick = ir; g.onkeydown = e=>{ if (e.key==="Enter"||e.key===" "){ e.preventDefault(); ir(); } }; sv.append(g); });
+    caja.append(el("div",{class:"pan35"}, el("h3",{text:"📅 Mes a mes"}), sv, el("div",{class:"gc35"}, agr(TT.filter(x=>ms.includes(x.mes)),"taller").map(x=>el("span",{class:"ley35-in"}, el("i",{style:`background:${col[x.k]}`}), " "+x.k))), el("p",{class:"hint",text:"Tocá un mes para verlo; tocalo de nuevo para volver al año."})));
+    // cuadro taller x mes
+    const pA = agr(TT.filter(x=>ms.includes(x.mes)),"taller");
+    if (ms.length>1) caja.append(el("div",{class:"pan35"}, el("h3",{text:"📋 Unidades por taller y mes"}), el("div",{class:"tablewrap"}, el("table",{class:"compact t30"},
+      el("thead",{}, el("tr",{}, el("th",{text:"Taller"}), ...ms.map(m=>el("th",{class:"n",text:capi(mesTxt(m))})), el("th",{class:"n",text:"Total"}))),
+      el("tbody",{}, ...pA.map(x=>el("tr",{}, el("td",{class:"lab30",text:x.k}), ...ms.map(m=>el("td",{class:"n",text:(mt[m]||{})[x.k]?nU(mt[m][x.k]):"–"})), el("td",{class:"n"}, el("b",{text:nU(x.u)})))),
+        el("tr",{class:"tot38"}, el("td",{class:"lab30",text:"Total"}), ...ms.map(m=>el("td",{class:"n",text:nU(Object.values(mt[m]||{}).reduce((a,b)=>a+b,0))})), el("td",{class:"n",text:nU(pA.reduce((a,x)=>a+x.u,0))}))))))); 
+    const det = L.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.hora.localeCompare(a.hora));
+    caja.append(el("details",{class:"pan35 det35b"}, el("summary",{text:`🔎 Detalle, entrega por entrega (${det.length} renglones)`}), el("div",{class:"tablewrap"}, el("table",{class:"compact t30"}, el("thead",{}, el("tr",{}, ...["Fecha","Taller","Producto"].map(t=>el("th",{text:t})), el("th",{class:"n",text:"Unidades"}))),
+      el("tbody",{}, det.slice(0,150).map(x=>el("tr",{}, el("td",{text:fmtF(x.fecha)}), el("td",{text:x.taller}), el("td",{text:x.producto}), el("td",{class:"n",text:nU(x.u)})))))), det.length>150?el("p",{class:"hint",text:"Se muestran los últimos 150. Están todos en la descarga."}):null));
+  };
+  selP.onchange = ()=>{ per = selP.value; pintar(); }; selT.onchange = ()=>{ tal = selT.value; pintar(); };
+  body.append(el("div",{class:"card db35"}, el("div",{class:"row"}, el("h2",{style:"margin:0",text:"🧵 Mercadería que entró"}), el("span",{class:"spacer"}), bajar("xlsx"), bajar("pdf")),
+    el("div",{class:"row",style:"margin:8px 0"}, el("label",{class:"f"},"Período",selP), el("label",{class:"f"},"Taller",selT)),
+    el("p",{class:"hint",text:`Contabilium › Entradas y salidas${D.hasta?` · leído hasta el ${fmtF(D.hasta)}`:""}. Se descarga lo que está elegido arriba.`}), caja));
+  pintar();
+}
 async function vProduccion(main){
   const body = el("div",{class:"stack"}); main.append(body);
   const cargar = async ()=>{
@@ -5094,7 +5172,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz36";
+const APP_V = "3.9zz37";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
