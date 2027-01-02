@@ -1686,12 +1686,96 @@ function hojasHoras39(R){
       filas: E.flatMap(x=>(x.semanas||[]).map(w=>[x.nombre, fmtF(w.semana), h2d39(w.minutos), h2d39(w.esperado), w.esperado==null?null:h2d39(w.minutos-w.esperado)])),
       totales:[2,3,4], formatos:{2:"0.00",3:"0.00",4:"+0.00;-0.00;0.00"} } ];
 }
+/* 3.9zz42 · Pedido de María (02/01/2027): Excel de horas para cerrar sueldos. Hoja «Fichajes» con cada día de cada persona (las celdas amarillas se completan:
+   entrada, salida o «Día completo») y todo lo demás con fórmulas; hoja «Totales» que suma desde «Fichajes». Mismo criterio que la pantalla: lo que falta completar
+   se toma completo en forma provisoria y queda marcado; el día sin fichaje resta; lo trabajado en feriado va aparte (pago doble) y no suma a la diferencia. */
+function filasSueldos42(R){
+  const E = R.empleados||[], rep = {}; E.forEach(x=>{ rep[x.nombre]=(rep[x.nombre]||0)+1; });
+  const fr = t => { const m=/^(\d{1,2}):(\d{2})/.exec(t||""); return m ? (Number(m[1])*60+Number(m[2]))/1440 : null; };
+  return E.map(x=>{
+    const dias = (x.dias||[]).filter(d=>d.estado!=="libre"||(d.pares||[]).length), espera = d => !!d.abre && !d.vacaciones && !d.feriado && d.estado!=="vacaciones" && d.estado!=="libre";
+    const n = dias.filter(d=>espera(d)&&d.estado!=="en_curso").length, porDia = x.esperado==null ? null : n ? x.esperado/n/60 : 0;
+    return { nombre: rep[x.nombre]>1 ? `${x.nombre} (${x.legajo||x.uid})` : x.nombre, sucursal:x.sucursal||"", filas: dias.map(d=>{
+      const P = (d.pares||[]).filter(q=>!q.extra), fer = d.feriado ? (d.ferTipo==="no_laborable" ? "No laborable: " : "Feriado: ")+d.feriado : "";
+      const sit = fer || (d.estado==="previo" ? "Antes de usar la app" : d.estado==="vacaciones" ? "Vacaciones" : d.completo ? d.completo+" (jornada completa)" : !espera(d)&&P.length ? "Día que no le tocaba" : "Día de trabajo");
+      return { fecha:d.fecha, dia:d.dia||"", sit, pares:P.map(q=>[fr(q.entrada),fr(q.salida)]), completo: d.estado==="previo"||!!d.completo, debio: porDia==null ? null : espera(d) ? porDia : 0,
+        casa: d.minutosExtra ? d.minutosExtra/60 : 0, obs: [d.manual?"Fichaje manual":"", d.corregido?"Con corrección":"", d.revisar?"Ubicación para revisar":"", d.estado==="en_curso"?"Día en curso":""].filter(Boolean).join(" · ") }; }) };
+  });
+}
+async function exportarSueldos42(R){
+  await loadLibs("xlsx");
+  const G = filasSueldos42(R), red = Math.max(1, Number(R.redondeo)||1), np = Math.max(2, ...G.flatMap(g=>g.filas.map(f=>f.pares.length)));
+  const titulo = `Horas del ${fmtF(R.desde)} al ${fmtF(R.hasta)}`, wb = new ExcelJS.Workbook(); wb.creator="Hey Blackk"; wb.created=new Date(); wb.title=titulo;
+  wb.calcProperties = {fullCalcOnLoad:true};
+  const f0 = 5, lin = {style:"thin",color:{argb:"FFE0E0E6"}}, AMA = fill("FFFFF9DB"), r2 = v=>Math.round(v*100)/100;
+  const pag = {orientation:"landscape", paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, printTitlesRow:"4:4", margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}};
+  const armar = (nom, sub, cols, anchos, fijas) => { const ws = wb.addWorksheet(nom,{views:[{state:"frozen",ySplit:4,xSplit:fijas}],pageSetup:pag});
+    ws.getCell("A1").value="Hey Blackk · "+titulo+" · "+nom; ws.getCell("A1").font={bold:true,size:14}; ws.getCell("A2").value=sub; ws.getCell("A2").font={size:11,color:{argb:"FF5F5F68"}};
+    const h=ws.getRow(4); h.values=cols; h.height=36; h.eachCell(c=>{ c.font={bold:true,color:{argb:"FFFFFFFF"},size:10}; c.fill=fill("FF111113"); c.alignment={vertical:"middle",horizontal:"center",wrapText:true}; });
+    anchos.forEach((w,i)=>{ ws.getColumn(i+1).width=w; }); return ws; };
+  const colP = []; for (let i=0;i<np;i++) colP.push(i?`Entrada ${i+1}`:"Entrada", i?`Salida ${i+1}`:"Salida");
+  const ws = armar("Fichajes", "Completá solo las celdas amarillas: la hora así, 17:30. Si el día se paga entero, elegí «Sí» en «Día completo». El resto se calcula solo.",
+    ["Persona","Fecha","Día","Situación",...colP,"Día completo","Qué falta","Trabajó (h)","Debió trabajar (h)","Diferencia (h)","Acumulado (h)","Feriado · pago doble (h)","Extra desde casa (h)","Observaciones"],
+    [24,12,7,42,...colP.map(()=>10),11,24,11,11,11,12,13,12,34], 2);
+  const k0 = 4, kC = k0+2*np, L = { C:colL37(kC), Q:colL37(kC+1), T:colL37(kC+2), D:colL37(kC+3), X:colL37(kC+4), A:colL37(kC+5), F:colL37(kC+6), H:colL37(kC+7) }, nc = kC+9;
+  const tot = []; let r = f0;
+  G.forEach(g=>{ let ac = 0; const t = { nombre:g.nombre, sucursal:g.sucursal, n:0, debio:0, trab:0, dif:0, fer:0, casa:0, falta:0, sin:0 }; tot.push(t);
+    g.filas.forEach((d,i)=>{
+      const row = ws.getRow(r), PP = []; for (let q=0;q<np;q++) PP.push([colL37(k0+2*q)+r, colL37(k0+2*q+1)+r]);
+      row.getCell(1).value=g.nombre; row.getCell(2).value=Math.round(Date.parse(d.fecha+"T00:00:00Z")/864e5)+25569; row.getCell(2).numFmt="dd/mm/yyyy"; row.getCell(3).value=d.dia; row.getCell(3).alignment={horizontal:"center"}; row.getCell(4).value=d.sit;
+      for (let q=0;q<np;q++) for (let z=0;z<2;z++){ const c=row.getCell(k0+2*q+z+1), v=(d.pares[q]||[])[z]; if (v!=null) c.value=v; c.numFmt="hh:mm"; c.fill=AMA; c.alignment={horizontal:"center"};
+        c.dataValidation={type:"decimal",operator:"between",formulae:[0,0.999999],allowBlank:true,showErrorMessage:true,errorTitle:"Hora",error:"Escribí la hora así: 17:30"}; }
+      const cc=row.getCell(kC+1); if (d.completo) cc.value="Sí"; cc.fill=AMA; cc.alignment={horizontal:"center"}; cc.dataValidation={type:"list",allowBlank:true,formulae:['"Sí"'],showErrorMessage:true,errorTitle:"Día completo",error:"Elegí «Sí» o dejalo vacío"};
+      // mismo cálculo que las fórmulas, para que el archivo se vea bien también en la vista previa del teléfono
+      const suma = d.pares.reduce((a,[e,s])=>a+(e!=null&&s!=null?s-e:0),0), deb = d.debio, fer = d.sit.startsWith("Feriado"); let q="";
+      if (!d.completo){ const m = d.pares.map(([e,s])=> e!=null&&s==null ? "Falta la salida" : e==null&&s!=null ? "Falta la entrada" : e!=null&&s<e ? "Salida antes que entrada" : "").find(Boolean); q = m || (deb>0 && !d.pares.length ? "Sin fichaje" : ""); }
+      const pend = !!q && q!=="Sin fichaje", h = Math.round(suma*1440/red)*red/60, tr = d.completo ? Math.max(h,deb||0) : pend ? (deb||0) : h, df = deb==null ? "" : fer ? 0 : tr-deb; ac += df||0;
+      const cs=L.C+r, qs=L.Q+r, ts=L.T+r, ds=L.D+r, si=`OR(${cs}="Sí",${cs}="Si")`, sumF=PP.map(([e,s])=>`IF(COUNT(${e},${s})=2,${s}-${e},0)`).join("+");
+      const faltas = PP.map(([e,s])=>[`IF(AND(${e}<>"",${s}=""),"Falta la salida",IF(AND(${e}="",${s}<>""),"Falta la entrada",IF(AND(COUNT(${e},${s})=2,${s}<${e}),"Salida antes que entrada",`, ")))"]);
+      const fQ = `IF(${si},"",${faltas.map(x=>x[0]).join("")}IF(AND(N(${ds})>0,COUNT(${PP[0][0]}:${PP[np-1][1]})=0),"Sin fichaje","")${faltas.map(x=>x[1]).join("")})`;
+      const fH = red===1 ? `ROUND((${sumF})*1440,0)/60` : `ROUND((${sumF})*1440/${red},0)*${red}/60`;
+      const pon = (j,f,res,fm)=>{ const c=row.getCell(j); c.value={formula:f,result:res}; if (fm) c.numFmt=fm; };
+      pon(kC+2, fQ, q); pon(kC+3, `IF(${si},MAX(${fH},N(${ds})),IF(AND(${qs}<>"",${qs}<>"Sin fichaje"),N(${ds}),${fH}))`, tr, "0.00");
+      const cd=row.getCell(kC+4); if (deb!=null) cd.value=Math.round(deb*1e6)/1e6; cd.numFmt="0.00";
+      pon(kC+5, `IF(${ds}="","",IF(LEFT(D${r},7)="Feriado",0,ROUND(${ts}-${ds},4)))`, df===""?"":Math.round(df*1e4)/1e4, "+0.00;[Red]-0.00;0.00");
+      pon(kC+6, `SUMIFS(${L.X}$${f0}:${L.X}${r},A$${f0}:A${r},A${r})`, Math.round(ac*1e4)/1e4, "+0.00;[Red]-0.00;0.00");
+      pon(kC+7, `IF(LEFT(D${r},7)="Feriado",${ts},0)`, fer?tr:0, "0.00;-0.00;"); row.getCell(kC+8).value=r2(d.casa); row.getCell(kC+8).numFmt="0.00;-0.00;"; row.getCell(kC+9).value=d.obs;
+      for (let k=1;k<=nc;k++) row.getCell(k).border={bottom:lin, ...(i?{}:{top:{style:"medium",color:{argb:"FF111113"}}})};
+      if (tr>0 && !(d.completo && !d.pares.length)) t.n++; t.debio+=deb||0; t.trab+=fer?0:tr; t.dif+=df||0; t.fer+=fer?tr:0; t.casa+=r2(d.casa); if (pend) t.falta++; if (q==="Sin fichaje") t.sin++;
+      r++; }); });
+  const lr = Math.max(f0, r-1), rj = {type:"pattern",pattern:"solid",bgColor:{argb:"FFFECACA"}};
+  for (let q=0;q<np;q++){ const e=colL37(k0+2*q), s=colL37(k0+2*q+1), no=`$${L.C}${f0}=""`;
+    ws.addConditionalFormatting({ref:`${e}${f0}:${e}${lr}`,rules:[{type:"expression",priority:1,formulae:[`AND(${no},${e}${f0}="",${s}${f0}<>"")`],style:{fill:rj}}]});
+    ws.addConditionalFormatting({ref:`${s}${f0}:${s}${lr}`,rules:[{type:"expression",priority:1,formulae:[`AND(${no},${s}${f0}="",${e}${f0}<>"")`],style:{fill:rj}}]}); }
+  ws.addConditionalFormatting({ref:`${L.Q}${f0}:${L.Q}${lr}`,rules:[{type:"expression",priority:2,formulae:[`${L.Q}${f0}<>""`],style:{fill:rj,font:{bold:true,color:{argb:"FFB91C1C"}}}}]});
+  ws.autoFilter={from:{row:4,column:1},to:{row:lr,column:nc}};
+  const wt = armar("Totales", "Se calcula solo desde la hoja «Fichajes»: acá no hay que escribir nada. Cerrá a la persona cuando diga «Listo».",
+    ["Persona","Sucursal","Días trabajados","Debió trabajar (h)","Trabajó (h)","Diferencia (h)","Diferencia (h:mm)","Horas a favor (h)","Horas en contra (h)","Feriado · pago doble (h)","Extra desde casa (h)","Días para completar","Días sin fichaje","Estado"], [26,12,11,12,11,12,12,11,11,13,12,12,11,34], 1);
+  const rg = c=>`Fichajes!$${c}$${f0}:$${c}$${lr+100}`, hm42 = v=>{ const m=Math.round(Math.abs(v)*60); return (v<0&&m?"-":"+")+Math.floor(m/60)+":"+String(m%60).padStart(2,"0"); };
+  tot.forEach((t,i)=>{ const k=f0+i, w=wt.getRow(k), A=`${rg("A")},$A${k}`, pon=(j,f,res,fm)=>{ const c=w.getCell(j); c.value={formula:f,result:typeof res==="number"?Math.round(res*1e4)/1e4:res}; if (fm) c.numFmt=fm; };
+    w.getCell(1).value=t.nombre; w.getCell(1).font={bold:true}; w.getCell(2).value=t.sucursal;
+    pon(3,`COUNTIFS(${A},${rg(L.T)},">0")-COUNTIFS(${A},${rg(L.T)},">0",${rg(L.C)},"S*",${rg("E")},"")`,t.n,"0"); pon(4,`SUMIFS(${rg(L.D)},${A})`,t.debio,"0.00"); pon(5,`SUMIFS(${rg(L.T)},${A})-J${k}`,t.trab,"0.00"); pon(6,`ROUND(SUMIFS(${rg(L.X)},${A}),2)`,r2(t.dif),"+0.00;[Red]-0.00;0.00");
+    pon(7,`IF(ROUND(F${k}*60,0)<0,"-","+")&INT(ROUND(ABS(F${k})*60,0)/60)&":"&RIGHT("0"&MOD(ROUND(ABS(F${k})*60,0),60),2)`,hm42(r2(t.dif))); w.getCell(7).alignment={horizontal:"right"};
+    pon(8,`MAX(F${k},0)`,Math.max(0,r2(t.dif)),"0.00"); pon(9,`MAX(-F${k},0)`,Math.max(0,-r2(t.dif)),"0.00"); pon(10,`SUMIFS(${rg(L.F)},${A})`,t.fer,"0.00"); pon(11,`SUMIFS(${rg(L.H)},${A})`,t.casa,"0.00");
+    pon(13,`COUNTIFS(${A},${rg(L.Q)},"Sin fichaje")`,t.sin,"0"); pon(12,`COUNTIFS(${A},${rg(L.Q)},"?*")-M${k}`,t.falta,"0");
+    pon(14,`IF(D${k}=0,"Falta cargar el horario pactado",IF(L${k}>0,"Falta completar entrada o salida",IF(M${k}>0,"Revisar días sin fichaje","Listo")))`, !t.debio?"Falta cargar el horario pactado":t.falta?"Falta completar entrada o salida":t.sin?"Revisar días sin fichaje":"Listo");
+    for (let c=1;c<=14;c++) w.getCell(c).border={bottom:lin}; });
+  const u = f0+Math.max(1,tot.length)-1, w = wt.getRow(u+1); w.getCell(1).value="TOTAL";
+  [["C","n","0"],["D","debio","0.00"],["E","trab","0.00"],["F","dif","+0.00;[Red]-0.00;0.00"],["H",t=>Math.max(0,r2(t.dif)),"0.00"],["I",t=>Math.max(0,-r2(t.dif)),"0.00"],["J","fer","0.00"],["K","casa","0.00"],["L","falta","0"],["M","sin","0"]].forEach(([c,f,fm])=>{ const x=w.getCell(c);
+    x.value={formula:`SUM(${c}${f0}:${c}${u})`,result:r2(tot.reduce((a,t)=>a+(typeof f==="function"?f(t):t[f]),0))}; x.numFmt=fm; });
+  for (let c=1;c<=14;c++){ const x=w.getCell(c); x.font={bold:true}; x.fill=fill("FFF1F1F4"); x.border={top:{style:"medium",color:{argb:"FF111113"}}}; }
+  wt.addConditionalFormatting({ref:`N${f0}:N${u}`,rules:[{type:"expression",priority:1,formulae:[`N${f0}="Listo"`],style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:"FFDCFCE7"}}}},{type:"expression",priority:2,formulae:[`N${f0}<>"Listo"`],style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:"FFFEF3C7"}}}}]});
+  [ws,wt].forEach(z=>z.eachRow(f=>f.eachCell({includeEmpty:false},c=>{ c.font = Object.assign({size:11}, c.font||{}, {name:"Calibri"}); })));
+  for (let k=f0;k<=u;k++) wt.getCell("N"+k).alignment={indent:1};
+  const buf = await wb.xlsx.writeBuffer();
+  guardar(`HeyBlackk_Horas_para_sueldos_${R.desde}_a_${R.hasta}_${sello37()}.xlsx`, new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+}
 function botonHoras39(getR, fmt){
   const b = el("button",{class:"btn "+(fmt==="pdf"?"pdf":"xl"),type:"button",text:fmt==="pdf"?"⬇️ PDF":"⬇️ Excel"});
   b.onclick = async ()=>{ const R = typeof getR==="function" ? getR() : getR; if (!R || !(R.empleados||[]).length) return toast("No hay horas para descargar con estos filtros.");
     spinBtn(b, fmt==="pdf"?"Armando el PDF…":"Armando el Excel…");
-    try{ const D = { titulo:`Horas del ${fmtF(R.desde)} al ${fmtF(R.hasta)}`, archivo:`HeyBlackk_Horas_${R.desde}_a_${R.hasta}`, actualizado:new Date().toISOString(), generado:new Date().toISOString(), por:(S.user&&S.user.nombre)||"", hojas:hojasHoras39(R) };
-      await (fmt==="pdf" ? exportarPDF37(D) : exportarXLSX37(D)); }
+    try{ if (fmt!=="pdf") await exportarSueldos42(R); else { const D = { titulo:`Horas del ${fmtF(R.desde)} al ${fmtF(R.hasta)}`, archivo:`HeyBlackk_Horas_${R.desde}_a_${R.hasta}`, actualizado:new Date().toISOString(), generado:new Date().toISOString(), por:(S.user&&S.user.nombre)||"", hojas:hojasHoras39(R) };
+      await exportarPDF37(D); } }
     catch(e){ toast(e && e.message==="load" ? "No se pudo cargar el generador de archivos. Revisá internet y probá de nuevo." : msgErr(e)); } finally{ unspin(b); } };
   return b;
 }
@@ -5238,7 +5322,7 @@ function cardFeriadosConfig(F, alCambiar){
 document.querySelectorAll("img.logo").forEach(i=>i.src=LOGO);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* 3.9g · Auto-actualización: si hay una versión nueva publicada, se borra la copia guardada y se recarga (una vez por versión). */
-const APP_V = "3.9zz41";
+const APP_V = "3.9zz42";
 (async()=>{ try{ const r = await fetch("version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const v = (await r.json()).v;
   if (v && v !== APP_V){ let ya=null; try{ ya=sessionStorage.getItem("hb_upd"); }catch(e){} if (ya===v) return; try{ sessionStorage.setItem("hb_upd", v); }catch(e){}
     try{ if (navigator.serviceWorker){ const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(x=>x.unregister())); } }catch(e){}
